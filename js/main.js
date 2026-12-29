@@ -37,6 +37,7 @@
     const hudEnergyPill = document.getElementById("hud-energy-pill");
     const hudEnergyFill = document.getElementById("hud-energy-fill");
     const hudEnergyText = document.getElementById("hud-energy-text");
+    const hudWindText = document.getElementById("hud-wind-text");
 
     const zonesPanel = document.getElementById("puzzle-areas-panel");
     const zonesList = document.getElementById("zones-list");
@@ -199,7 +200,8 @@
 
     engine.on("hudChange", (hud) => {
       hudScore.textContent = String(hud.score);
-      hudLevel.textContent = String(hud.level);
+      const totalLevels = KB.Levels ? KB.Levels.length : 6;
+      hudLevel.textContent = `${hud.level}/${totalLevels}`;
     });
 
     engine.on("stateChange", (state) => {
@@ -242,6 +244,10 @@
       btnConnections.setAttribute("aria-pressed", String(ui.showConnectionPoints));
       if (btnWind && ui.windSummary) {
         btnWind.setAttribute("aria-pressed", String(ui.windSummary.enabled));
+      }
+      if (hudWindText && ui.windSummary) {
+        const ws = ui.windSummary;
+        hudWindText.textContent = ws.enabled ? `${ws.tidePhase} ${ws.angleDeg}°` : "OFF";
       }
       if (hudEnergyPill && ui.energySummary) {
         const es = ui.energySummary;
