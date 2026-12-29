@@ -50,6 +50,7 @@
       const half = segments / 2;
 
       const registerPane = (pane) => {
+        pane.connectionPoints = this._buildPaneConnectionPoints(pane);
         this.panes.push(pane);
         this.paneById.set(pane.id, pane);
       };
@@ -276,6 +277,81 @@
     }
 
     /**
+     * Build perimeter connection-point sockets on each rose window pane.
+     * Used to align and tether shared bobbins accurately across symmetry zones.
+     */
+    _buildPaneConnectionPoints(pane) {
+      const c = pane.center;
+      const a = c.angle;
+      const r = pane.shapeRadius;
+      const radialOffset = pane.shape === "lancet" ? r * 1.15 : pane.shape === "circle" ? r * 0.92 : r * 0.98;
+      const sideOffset = pane.shape === "lancet" ? r * 0.56 : r * 0.72;
+      const tangentX = -Math.sin(a);
+      const tangentY = Math.cos(a);
+      const cos = Math.cos(a);
+      const sin = Math.sin(a);
+
+      const points = [
+        {
+          id: `${pane.id}:inner`,
+          paneId: pane.id,
+          role: "inner",
+          x: c.x - cos * radialOffset,
+          y: c.y - sin * radialOffset,
+          angle: a + Math.PI,
+        },
+        {
+          id: `${pane.id}:outer`,
+          paneId: pane.id,
+          role: "outer",
+          x: c.x + cos * radialOffset,
+          y: c.y + sin * radialOffset,
+          angle: a,
+        },
+      ];
+
+      if (pane.shape === "circle" || pane.shape === "lancet" || pane.shape === "petal") {
+        points.push(
+          {
+            id: `${pane.id}:lat-l`,
+            paneId: pane.id,
+            role: "lateral",
+            x: c.x - tangentX * sideOffset,
+            y: c.y - tangentY * sideOffset,
+            angle: a - Math.PI / 2,
+          },
+          {
+            id: `${pane.id}:lat-r`,
+            paneId: pane.id,
+            role: "lateral",
+            x: c.x + tangentX * sideOffset,
+            y: c.y + tangentY * sideOffset,
+            angle: a + Math.PI / 2,
+          }
+        );
+      }
+
+      return points;
+    }
+
+    /**
+     * Collect all connection points across the rose window (optionally filtered by zone/role).
+     */
+    getAllConnectionPoints(filterZoneId = null, targetOnly = false) {
+      const out = [];
+      for (let i = 0; i < this.panes.length; i++) {
+        const pane = this.panes[i];
+        if (filterZoneId && pane.ring !== filterZoneId) continue;
+        if (targetOnly && pane.role !== "target") continue;
+        const pts = pane.connectionPoints || [];
+        for (let j = 0; j < pts.length; j++) {
+          out.push(pts[j]);
+        }
+      }
+      return out;
+    }
+
+    /**
      * Scalloped inner petal path with softly rounded outer arch.
      */
     _buildPetalPath(rInner, rOuter, a0, a1, archLift) {
@@ -449,6 +525,17 @@
     getZoneMeta(ringId) {
       const zones = Config.puzzleZones || [];
       return zones.find((z) => z.id === ringId) || null;
+    }
+
+    /**
+     * Clear any user-placed colors from target puzzle slots.
+     */
+    resetTargets() {
+      for (let i = 0; i < this.panes.length; i++) {
+        if (this.panes[i].role === "target") {
+          this.panes[i].currentColorId = null;
+        }
+      }
     }
   }
 

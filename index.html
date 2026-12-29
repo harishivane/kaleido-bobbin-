@@ -69,6 +69,16 @@
           <button
             type="button"
             class="icon-btn"
+            id="btn-connections"
+            aria-label="Toggle connection points"
+            title="Toggle Connection Points (C)"
+            aria-pressed="true"
+          >
+            <span aria-hidden="true">&#10023;</span>
+          </button>
+          <button
+            type="button"
+            class="icon-btn"
             id="btn-pause"
             aria-label="Pause or resume"
             title="Pause / Resume (P)"
@@ -101,6 +111,40 @@
         <button type="button" class="zones-clear-btn" id="btn-clear-zone" hidden>
           Show All Rings
         </button>
+      </aside>
+
+      <!-- Shared Bobbins dock (visible during PLAYING) -->
+      <aside class="bobbins-panel" id="bobbins-panel" aria-label="Shared bobbins" hidden>
+        <div class="zones-header">
+          <span class="zones-title">Shared Bobbins</span>
+          <span class="zones-progress" id="bobbin-angle">0&deg;</span>
+        </div>
+        <div class="bobbins-list" id="bobbins-list" role="group" aria-label="Choose bobbin shape">
+          <!-- Populated dynamically from SharedShapes -->
+        </div>
+
+        <div class="bobbin-controls">
+          <div class="rot-row" role="group" aria-label="Rotate bobbin">
+            <button type="button" class="mini-btn" id="btn-rot-left" title="Rotate Left (Q)" aria-label="Rotate counter-clockwise">
+              &#8634;
+            </button>
+            <button type="button" class="swatch-btn" id="btn-bobbin-color" title="Cycle jewel glass color" aria-label="Cycle jewel glass color">
+              <span class="swatch-dot" id="btn-bobbin-color-swatch"></span>
+              <span id="btn-bobbin-color-name">Amber Gold</span>
+            </button>
+            <button type="button" class="mini-btn" id="btn-rot-right" title="Rotate Right (E)" aria-label="Rotate clockwise">
+              &#8635;
+            </button>
+          </div>
+          <div class="toggle-row">
+            <button type="button" class="toggle-pill" id="btn-toggle-mirror" aria-pressed="true" title="Toggle mirror sharing (M)">
+              Mirror
+            </button>
+            <button type="button" class="toggle-pill" id="btn-toggle-pins" aria-pressed="true" title="Toggle connection points (C)">
+              Pins
+            </button>
+          </div>
+        </div>
       </aside>
 
       <!-- Bottom puzzle-area inspector chip (visible during PLAYING) -->
@@ -237,13 +281,13 @@
 
           <div class="controls-grid" aria-label="Keyboard shortcuts">
             <span><kbd>Enter</kbd> Play</span>
-            <span><kbd>H</kbd> Instructions</span>
+            <span><kbd>Q</kbd>/<kbd>E</kbd> Rotate</span>
+            <span><kbd>M</kbd> Mirror</span>
+            <span><kbd>C</kbd> Pins</span>
             <span><kbd>A</kbd> Axes</span>
             <span><kbd>G</kbd> Guides</span>
             <span><kbd>P</kbd> Pause</span>
             <span><kbd>R</kbd> Reset</span>
-            <span><kbd>D</kbd> Debug</span>
-            <span><kbd>Esc</kbd> Close</span>
           </div>
 
           <div class="overlay-actions modal-actions">
@@ -281,6 +325,7 @@
 
   <script src="js/config.js" defer></script>
   <script src="js/rose-window.js" defer></script>
+  <script src="js/bobbins.js" defer></script>
   <script src="js/renderer.js" defer></script>
   <script src="js/game.js" defer></script>
   <script src="js/main.js" defer></script>

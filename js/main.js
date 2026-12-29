@@ -1,7 +1,7 @@
 /**
- * Kaleido Bobbin — Application Bootstrap (Phase 3)
- * Connects Title screen, Instructions modal, Puzzle Areas panel, HUD, and overlays
- * to Renderer and GameEngine.
+ * Kaleido Bobbin — Application Bootstrap (Phase 4)
+ * Connects Title screen, Instructions modal, Puzzle Areas panel,
+ * Shared Bobbins tray (shapes, rotation, mirror share, connection points), and HUD.
  */
 (function (global) {
   "use strict";
@@ -26,6 +26,17 @@
     const zonesTotalProgress = document.getElementById("zones-total-progress");
     const btnClearZone = document.getElementById("btn-clear-zone");
 
+    const bobbinsPanel = document.getElementById("bobbins-panel");
+    const bobbinsList = document.getElementById("bobbins-list");
+    const bobbinAngleBadge = document.getElementById("bobbin-angle");
+    const btnRotateLeft = document.getElementById("btn-rot-left");
+    const btnRotateRight = document.getElementById("btn-rot-right");
+    const btnBobbinColor = document.getElementById("btn-bobbin-color");
+    const btnBobbinColorSwatch = document.getElementById("btn-bobbin-color-swatch");
+    const btnBobbinColorName = document.getElementById("btn-bobbin-color-name");
+    const btnToggleMirror = document.getElementById("btn-toggle-mirror");
+    const btnTogglePins = document.getElementById("btn-toggle-pins");
+
     const zoneBar = document.getElementById("zone-bar");
     const zoneDot = document.getElementById("zone-dot");
     const zoneText = document.getElementById("zone-text");
@@ -44,6 +55,7 @@
     const btnReturnTitle = document.getElementById("btn-return-title");
     const btnAxes = document.getElementById("btn-axes");
     const btnGuides = document.getElementById("btn-guides");
+    const btnConnections = document.getElementById("btn-connections");
     const btnDebug = document.getElementById("btn-debug");
 
     const renderer = new KB.Renderer(canvas, stageFrame);
@@ -80,6 +92,67 @@
       zoneChips.set(zone.id, { chip, count });
     });
 
+    // Build clickable Shared Bobbin shape cards with crisp SVG icons & pin dots
+    const bobbinChips = new Map();
+    const shapeOrder = KB.ShapeOrder || [];
+    const shapesMap = KB.SharedShapes || {};
+    shapeOrder.forEach((shapeId) => {
+      const shape = shapesMap[shapeId];
+      if (!shape) return;
+      const defaultColor = KB.Config.stainedGlass.find((c) => c.id === shape.defaultColorId) || KB.Config.stainedGlass[0];
+
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "bobbin-card";
+      card.setAttribute("aria-pressed", "false");
+      card.title = `${shape.name} (${shape.symmetryMode}) — ${shape.pins.length} connection points`;
+
+      const svgNS = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(svgNS, "svg");
+      svg.setAttribute("viewBox", "-24 -22 48 44");
+      svg.setAttribute("width", "38");
+      svg.setAttribute("height", "34");
+      svg.setAttribute("aria-hidden", "true");
+      svg.classList.add("bobbin-preview-svg");
+
+      const path = document.createElementNS(svgNS, "path");
+      path.setAttribute("d", shape.svgPath);
+      path.setAttribute("fill", defaultColor.mid);
+      path.setAttribute("stroke", "#f9e3a8");
+      path.setAttribute("stroke-width", "1.6");
+      svg.appendChild(path);
+
+      // Tiny connection-point dots in the icon
+      shape.pins.forEach((pin) => {
+        const dot = document.createElementNS(svgNS, "circle");
+        dot.setAttribute("cx", String(pin.x * 16));
+        dot.setAttribute("cy", String(pin.y * 16));
+        dot.setAttribute("r", "2.1");
+        dot.setAttribute("fill", pin.role === "outer" ? "#f9e3a8" : pin.role === "inner" ? "#ef6f6c" : "#4ecdc4");
+        svg.appendChild(dot);
+      });
+
+      const meta = document.createElement("div");
+      meta.className = "bobbin-card-meta";
+
+      const title = document.createElement("span");
+      title.className = "bobbin-card-name";
+      title.textContent = shape.shortName;
+
+      const sub = document.createElement("span");
+      sub.className = "bobbin-card-sub";
+      sub.textContent = `${shape.pins.length} pts · ${Math.round((shape.rotationStep * 180) / Math.PI)}°`;
+
+      meta.appendChild(title);
+      meta.appendChild(sub);
+      card.appendChild(svg);
+      card.appendChild(meta);
+
+      card.addEventListener("click", () => engine.selectBobbinShape(shape.id));
+      bobbinsList.appendChild(card);
+      bobbinChips.set(shape.id, { card, path });
+    });
+
     function syncOverlays() {
       const { GameState } = KB;
       const state = engine.state;
@@ -90,9 +163,9 @@
       overlayPause.hidden = helpOpen || state !== GameState.PAUSED;
 
       zonesPanel.hidden = helpOpen || state !== GameState.PLAYING;
+      bobbinsPanel.hidden = helpOpen || state !== GameState.PLAYING;
       zoneBar.hidden = helpOpen || state !== GameState.PLAYING;
 
-      // Hide "Play Now" button inside Instructions when already playing/paused
       const inSession = state === GameState.PLAYING || state === GameState.PAUSED;
       btnInstructionsPlay.hidden = inSession;
       btnInstructionsBack.textContent = inSession ? "Back to Game" : "Back";
@@ -124,10 +197,10 @@
     engine.on("uiChange", (ui) => {
       btnAxes.setAttribute("aria-pressed", String(ui.showAxes));
       btnGuides.setAttribute("aria-pressed", String(ui.showPuzzleGuides));
+      btnConnections.setAttribute("aria-pressed", String(ui.showConnectionPoints));
       btnDebug.setAttribute("aria-pressed", String(ui.showDebug));
       syncOverlays();
 
-      // Update Puzzle Areas counts & pressed states
       if (ui.summary) {
         zonesTotalProgress.textContent = `${ui.summary.filled}/${ui.summary.target}`;
       }
@@ -139,23 +212,43 @@
       });
       btnClearZone.hidden = !ui.activeZoneId;
 
+      // Sync Shared Bobbins tray
+      if (ui.bobbinSummary) {
+        const b = ui.bobbinSummary;
+        bobbinAngleBadge.textContent = `${b.activeAngleDeg}°`;
+        btnToggleMirror.setAttribute("aria-pressed", String(b.mirrorEnabled));
+        btnTogglePins.setAttribute("aria-pressed", String(ui.showConnectionPoints));
+
+        const activeColor = KB.Config.stainedGlass.find((c) => c.id === ui.activeBobbinColorId) || KB.Config.stainedGlass[0];
+        btnBobbinColorSwatch.style.background = activeColor.mid;
+        btnBobbinColorName.textContent = activeColor.name;
+
+        bobbinChips.forEach((entry, id) => {
+          const isActive = id === b.activeShapeId;
+          entry.card.setAttribute("aria-pressed", String(isActive));
+          if (isActive) {
+            entry.path.setAttribute("fill", activeColor.mid);
+          }
+        });
+      }
+
       // Bottom inspector status pill
       const rw = engine.world.roseWindow;
+      const bSum = ui.bobbinSummary;
       if (ui.activePane && rw) {
         const p = ui.activePane;
         const zone = rw.getZoneMeta(p.ring);
         const roleLabel =
           p.role === "source"
-            ? "Pattern Template"
+            ? "Template"
             : p.role === "target"
               ? "Puzzle Slot"
-              : "Mirror Keystone";
-        const colorSpec = rw.getColorSpec(p.targetColorId);
-        const swatchInfo = p.role === "target" ? "Awaiting thread" : colorSpec.name;
+              : "Keystone";
+        const linksInfo = bSum && bSum.activeMatches > 0 ? ` · ${bSum.activeMatches} links` : "";
         const zonePrefix = zone ? `Zone ${zone.code} · ` : "";
         zoneDot.style.background = zone ? zone.accent : "#4ecdc4";
         zoneDot.style.boxShadow = zone ? `0 0 8px ${zone.glow}` : "0 0 8px rgba(78, 205, 196, 0.85)";
-        zoneText.textContent = `${zonePrefix}${p.label} · ${roleLabel} · ${swatchInfo}`;
+        zoneText.textContent = `${zonePrefix}${p.label} · ${roleLabel}${linksInfo} · Click to place`;
       } else if (ui.activeZoneId && rw) {
         const zone = rw.getZoneMeta(ui.activeZoneId);
         zoneDot.style.background = zone ? zone.accent : "#4ecdc4";
@@ -166,7 +259,7 @@
       } else if (ui.summary) {
         zoneDot.style.background = "#4ecdc4";
         zoneDot.style.boxShadow = "0 0 8px rgba(78, 205, 196, 0.85)";
-        zoneText.textContent = `${ui.summary.total} glass panes · ${ui.summary.target} puzzle slots · Hover to inspect symmetry`;
+        zoneText.textContent = `${ui.summary.filled}/${ui.summary.target} slots filled · Q/E or scroll to rotate · Click pane to place`;
       }
     });
 
@@ -179,7 +272,12 @@
     btnInstructionsPlay.addEventListener("click", () => engine.startGame());
     btnClearZone.addEventListener("click", () => engine.setActiveZone(null));
 
-    // Clicking outside the instructions card closes the modal
+    btnRotateLeft.addEventListener("click", () => engine.rotateActiveBobbin(-1));
+    btnRotateRight.addEventListener("click", () => engine.rotateActiveBobbin(1));
+    btnBobbinColor.addEventListener("click", () => engine.cycleBobbinColor(1));
+    btnToggleMirror.addEventListener("click", () => engine.toggleBobbinMirror());
+    btnTogglePins.addEventListener("click", () => engine.toggleConnectionPoints());
+
     overlayInstructions.addEventListener("click", (event) => {
       if (event.target === overlayInstructions) {
         engine.closeInstructions();
@@ -191,6 +289,7 @@
     btnReturnTitle.addEventListener("click", () => engine.returnToTitle());
     btnAxes.addEventListener("click", () => engine.toggleAxes());
     btnGuides.addEventListener("click", () => engine.togglePuzzleGuides());
+    btnConnections.addEventListener("click", () => engine.toggleConnectionPoints());
     btnDebug.addEventListener("click", () => engine.toggleDebug());
 
     KB.instance = { engine, renderer };

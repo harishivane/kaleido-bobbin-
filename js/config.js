@@ -109,6 +109,17 @@
       ambientMoteCount: 42,
       showAxesByDefault: true,
       showPuzzleGuidesByDefault: true,
+      showConnectionPointsByDefault: true,
+    }),
+
+    // Shared bobbin & connection-point defaults (Phase 4)
+    bobbinSystem: Object.freeze({
+      snapDistance: 28,
+      connectRadius: 34,
+      defaultRotationStep: Math.PI / 4, // 45 deg for 8-fold symmetry
+      rotationEaseSpeed: 12,
+      pinRadius: 3.4,
+      socketRadius: 4.0,
     }),
 
     // Backlit cathedral stained-glass jewel tones

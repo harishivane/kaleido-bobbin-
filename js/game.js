@@ -68,6 +68,7 @@
 
       this.world = {
         roseWindow: KB.RoseWindow ? new KB.RoseWindow(Config.kaleido.segments) : null,
+        bobbinSystem: KB.BobbinSystem ? new KB.BobbinSystem() : null,
         motes: this._createAmbientMotes(Config.kaleido.ambientMoteCount),
         entities: [],
         threads: [],
@@ -89,6 +90,8 @@
       this._boundPointerDown = this._handlePointerDown.bind(this);
       this._boundPointerUp = this._handlePointerUp.bind(this);
       this._boundPointerLeave = this._handlePointerLeave.bind(this);
+      this._boundWheel = this._handleWheel.bind(this);
+      this._boundContextMenu = this._handleContextMenu.bind(this);
     }
 
     init() {
@@ -158,8 +161,49 @@
       this.world.entities.length = 0;
       this.world.threads.length = 0;
       this.world.particles.length = 0;
+      if (this.world.roseWindow && this.world.roseWindow.resetTargets) {
+        this.world.roseWindow.resetTargets();
+      }
+      if (this.world.bobbinSystem) {
+        this.world.bobbinSystem.reset();
+      }
       this._emitHud();
       this._emitUi();
+    }
+
+    selectBobbinShape(shapeId) {
+      if (!this.world.bobbinSystem) return;
+      this.world.bobbinSystem.selectShape(shapeId);
+      this._updateHoverPane();
+      this._emitUi();
+    }
+
+    rotateActiveBobbin(steps = 1) {
+      if (!this.world.bobbinSystem) return;
+      this.world.bobbinSystem.rotateActive(steps);
+      this._updateHoverPane();
+      this._emitUi();
+    }
+
+    cycleBobbinColor(delta = 1) {
+      if (!this.world.bobbinSystem) return;
+      this.world.bobbinSystem.cycleColor(delta);
+      this._emitUi();
+    }
+
+    toggleBobbinMirror() {
+      if (!this.world.bobbinSystem) return false;
+      const enabled = this.world.bobbinSystem.toggleMirror();
+      this._updateHoverPane();
+      this._emitUi();
+      return enabled;
+    }
+
+    toggleConnectionPoints() {
+      if (!this.world.bobbinSystem) return false;
+      const shown = this.world.bobbinSystem.toggleConnectionPoints();
+      this._emitUi();
+      return shown;
     }
 
     openInstructions() {
@@ -272,6 +316,21 @@
         motes[i].angle += motes[i].orbitSpeed * dt;
       }
 
+      if (this.world.bobbinSystem) {
+        this.world.bobbinSystem.update(dt);
+        if (this.state === GameState.PLAYING && this.input.pointer.inside) {
+          const hovered = this.world.roseWindow && this.ui.hoveredPaneId
+            ? this.world.roseWindow.getPaneById(this.ui.hoveredPaneId)
+            : null;
+          this.world.bobbinSystem.updateAlignment(
+            this.input.pointer.worldX,
+            this.input.pointer.worldY,
+            this.world.roseWindow,
+            hovered
+          );
+        }
+      }
+
       this.listeners.update.forEach((cb) => cb(dt, this));
     }
 
@@ -305,6 +364,7 @@
 
     _emitUi() {
       const rw = this.world.roseWindow;
+      const bs = this.world.bobbinSystem;
       const activeId = this.ui.hoveredPaneId || this.ui.selectedPaneId;
       const activePane = rw && activeId ? rw.getPaneById(activeId) : null;
       this.listeners.uiChange.forEach((cb) =>
@@ -314,6 +374,9 @@
           activePane,
           summary: rw ? rw.getSummary() : null,
           zoneStats: rw ? rw.getZoneStats() : [],
+          bobbinSummary: bs ? bs.getSummary() : null,
+          showConnectionPoints: bs ? bs.showConnectionPoints : false,
+          activeBobbinColorId: bs ? bs.getActiveTemplate().colorId : null,
         })
       );
     }
@@ -333,6 +396,14 @@
         this.input.pointer.worldY
       );
       const nextId = hit ? hit.id : null;
+      if (this.world.bobbinSystem) {
+        this.world.bobbinSystem.updateAlignment(
+          this.input.pointer.worldX,
+          this.input.pointer.worldY,
+          this.world.roseWindow,
+          hit
+        );
+      }
       if (nextId !== this.ui.hoveredPaneId) {
         this.ui.hoveredPaneId = nextId;
         this._emitUi();
@@ -348,6 +419,8 @@
       canvas.addEventListener("pointerdown", this._boundPointerDown);
       window.addEventListener("pointerup", this._boundPointerUp);
       canvas.addEventListener("pointerleave", this._boundPointerLeave);
+      canvas.addEventListener("wheel", this._boundWheel, { passive: false });
+      canvas.addEventListener("contextmenu", this._boundContextMenu);
     }
 
     _detachEvents() {
@@ -359,6 +432,8 @@
       canvas.removeEventListener("pointerdown", this._boundPointerDown);
       window.removeEventListener("pointerup", this._boundPointerUp);
       canvas.removeEventListener("pointerleave", this._boundPointerLeave);
+      canvas.removeEventListener("wheel", this._boundWheel);
+      canvas.removeEventListener("contextmenu", this._boundContextMenu);
     }
 
     _handleResize() {
@@ -396,6 +471,14 @@
         this.toggleAxes();
       } else if (key === "g") {
         this.togglePuzzleGuides();
+      } else if (key === "c") {
+        this.toggleConnectionPoints();
+      } else if (key === "m") {
+        this.toggleBobbinMirror();
+      } else if (key === "q" && this.state === GameState.PLAYING) {
+        this.rotateActiveBobbin(-1);
+      } else if (key === "e" && this.state === GameState.PLAYING) {
+        this.rotateActiveBobbin(1);
       } else if (key === "r" && (this.state === GameState.PLAYING || this.state === GameState.PAUSED)) {
         this.reset();
         this.setState(GameState.PLAYING);
@@ -428,7 +511,26 @@
           this.input.pointer.worldY
         );
         this.ui.selectedPaneId = hit ? hit.id : null;
+        if (hit && this.world.bobbinSystem) {
+          if (event.button === 2) {
+            this.world.bobbinSystem.removeByPane(hit.id, this.world.roseWindow);
+          } else {
+            this.world.bobbinSystem.placeOnPane(hit, this.world.roseWindow);
+          }
+        }
         this._emitUi();
+      }
+    }
+
+    _handleWheel(event) {
+      if (this.state !== GameState.PLAYING || !this.world.bobbinSystem) return;
+      event.preventDefault();
+      this.rotateActiveBobbin(event.deltaY > 0 ? 1 : -1);
+    }
+
+    _handleContextMenu(event) {
+      if (this.state === GameState.PLAYING) {
+        event.preventDefault();
       }
     }
 

@@ -192,6 +192,22 @@
           this._drawPaneInteractions(ctx, roseWindow, engineState);
         }
 
+        // Phase 4: connection-point sockets, placed shared bobbins, and mirrored ghost preview
+        const bobbinSystem = engineState.world.bobbinSystem;
+        if (!isTitleShowcase && bobbinSystem) {
+          if (bobbinSystem.showConnectionPoints) {
+            this._drawPaneConnectionSockets(ctx, roseWindow, engineState);
+          }
+          this._drawPlacedBobbins(ctx, roseWindow, bobbinSystem, engineState.time);
+          if (
+            engineState.state === GameState.PLAYING &&
+            !engineState.ui.showInstructions &&
+            engineState.input.pointer.inside
+          ) {
+            this._drawActiveBobbinPreview(ctx, roseWindow, bobbinSystem, engineState);
+          }
+        }
+
         ctx.restore();
       }
 
@@ -737,6 +753,250 @@
       this.stats.drawCalls += 1 + peers.length;
     }
 
+    /**
+     * Draw brass connection-point eyelets around rose window panes (Phase 4).
+     */
+    _drawPaneConnectionSockets(ctx, roseWindow, engineState) {
+      const activeZoneId = engineState.ui.activeZoneId;
+      const hoveredId = engineState.ui.hoveredPaneId;
+      const sr = Config.bobbinSystem.socketRadius;
+
+      ctx.save();
+      for (let i = 0; i < roseWindow.panes.length; i++) {
+        const pane = roseWindow.panes[i];
+        if (activeZoneId && pane.ring !== activeZoneId && pane.id !== hoveredId) continue;
+
+        const isHovered = pane.id === hoveredId;
+        const pts = pane.connectionPoints || [];
+        for (let j = 0; j < pts.length; j++) {
+          const pt = pts[j];
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, isHovered ? sr * 1.15 : sr * 0.68, 0, Math.PI * 2);
+          ctx.fillStyle = isHovered ? "rgba(20, 16, 36, 0.92)" : "rgba(20, 16, 36, 0.68)";
+          ctx.fill();
+          ctx.lineWidth = isHovered ? 1.5 : 0.9;
+          ctx.strokeStyle = isHovered
+            ? "#4ecdc4"
+            : pane.role === "target"
+              ? "rgba(232, 197, 118, 0.58)"
+              : "rgba(232, 197, 118, 0.34)";
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+      this.stats.drawCalls++;
+    }
+
+    /**
+     * Render a single shared bobbin shape with jewel fill, brass frame, axle pin, and connection pins.
+     */
+    _drawBobbinShape(ctx, bobbin, roseWindow, x, y, rotation, opts = {}) {
+      const alpha = opts.alpha !== undefined ? opts.alpha : 1;
+      const isGhost = Boolean(opts.ghost);
+      const isMirror = Boolean(opts.isMirror);
+      const showPins = opts.showPins !== false;
+      const color = roseWindow.getColorSpec(bobbin.colorId);
+      const r = bobbin.radius;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(x, y);
+      ctx.rotate(rotation);
+
+      // Soft backlit aura behind placed/active bobbins
+      if (!isGhost) {
+        ctx.shadowColor = color.glow;
+        ctx.shadowBlur = 10;
+      }
+
+      // Build reusable shape path
+      bobbin.shape.buildPath(ctx, r);
+
+      const grad = ctx.createRadialGradient(-r * 0.2, -r * 0.2, 2, 0, 0, r * 1.25);
+      grad.addColorStop(0, color.core);
+      grad.addColorStop(0.55, color.mid);
+      grad.addColorStop(1, color.deep);
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      ctx.shadowBlur = 0;
+
+      // Brass/lead rim stroke (dashed teal outline for mirrored preview twin)
+      if (isGhost && isMirror) {
+        ctx.strokeStyle = "#8ef4ea";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 3]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else {
+        ctx.strokeStyle = isGhost ? "#f9e3a8" : "#0e0a1a";
+        ctx.lineWidth = isGhost ? 2 : 3;
+        ctx.stroke();
+
+        ctx.strokeStyle = isGhost ? "rgba(249, 227, 168, 0.45)" : "#e8c576";
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+
+      // Delicate internal symmetry axis notch showing rotation orientation (+X forward)
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(r * 0.62, 0);
+      ctx.strokeStyle = "rgba(255, 248, 228, 0.72)";
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      // Tiny direction arrowhead on the +X leading edge
+      ctx.fillStyle = "#f9e3a8";
+      ctx.beginPath();
+      ctx.arc(r * 0.64, 0, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Center bobbin eyelet pin
+      ctx.beginPath();
+      ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = "#e8c576";
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(0, 0, 2, 0, Math.PI * 2);
+      ctx.fillStyle = "#141024";
+      ctx.fill();
+
+      ctx.restore();
+
+      // Draw world-space connection pins around perimeter
+      if (showPins) {
+        const pins = bobbin.getWorldPins(x, y, rotation);
+        const pr = Config.bobbinSystem.pinRadius;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        for (let i = 0; i < pins.length; i++) {
+          const pin = pins[i];
+          ctx.beginPath();
+          ctx.arc(pin.x, pin.y, pr, 0, Math.PI * 2);
+          ctx.fillStyle = pin.role === "outer" ? "#f9e3a8" : pin.role === "inner" ? "#ef6f6c" : "#4ecdc4";
+          ctx.fill();
+          ctx.lineWidth = 1;
+          ctx.strokeStyle = "#0e0a1a";
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+
+    /**
+     * Draw all user-placed shared bobbins and silk link lines between mirrored pairs.
+     */
+    _drawPlacedBobbins(ctx, roseWindow, bobbinSystem, time) {
+      const list = bobbinSystem.placedBobbins;
+      if (!list.length) return;
+
+      // Subtle shimmering link between paired mirror twins
+      const drawnPairs = new Set();
+      const pulse = 0.55 + 0.45 * Math.sin(time * 2.4);
+      ctx.save();
+      for (let i = 0; i < list.length; i++) {
+        const b = list[i];
+        if (!b.pairedBobbinId) continue;
+        const pairKey = b.id < b.pairedBobbinId ? `${b.id}|${b.pairedBobbinId}` : `${b.pairedBobbinId}|${b.id}`;
+        if (drawnPairs.has(pairKey)) continue;
+        drawnPairs.add(pairKey);
+
+        const twin = list.find((item) => item.id === b.pairedBobbinId);
+        if (!twin) continue;
+
+        ctx.strokeStyle = `rgba(142, 244, 234, ${0.18 + pulse * 0.2})`;
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([4, 6]);
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y);
+        ctx.lineTo(twin.x, twin.y);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      for (let i = 0; i < list.length; i++) {
+        this._drawBobbinShape(
+          ctx,
+          list[i],
+          roseWindow,
+          list[i].x,
+          list[i].y,
+          list[i].rotation,
+          { alpha: 0.94, ghost: false, showPins: bobbinSystem.showConnectionPoints }
+        );
+      }
+      this.stats.drawCalls += list.length;
+    }
+
+    /**
+     * Draw active shared bobbin preview, mirrored twin preview, and live connection-point tethers.
+     */
+    _drawActiveBobbinPreview(ctx, roseWindow, bobbinSystem, engineState) {
+      const align = bobbinSystem.alignment;
+      if (!align) return;
+
+      const tpl = bobbinSystem.getActiveTemplate();
+      const showPins = bobbinSystem.showConnectionPoints;
+
+      // Only show ghost if pointer is inside or near the rose window frame
+      const dist = Math.hypot(engineState.input.pointer.worldX, engineState.input.pointer.worldY);
+      if (dist > Config.roseWindow.frameOuter + 28) return;
+
+      // Draw silk alignment tether lines for matched connection points
+      if (showPins && align.matches.length > 0) {
+        ctx.save();
+        for (let i = 0; i < align.matches.length; i++) {
+          const m = align.matches[i];
+          ctx.strokeStyle = "rgba(142, 244, 234, 0.9)";
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(m.pin.x, m.pin.y);
+          ctx.lineTo(m.socket.x, m.socket.y);
+          ctx.stroke();
+
+          ctx.fillStyle = "#8ef4ea";
+          ctx.beginPath();
+          ctx.arc(m.socket.x, m.socket.y, 4.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // Draw mirrored twin ghost across the vertical symmetry axis
+      if (align.mirroredPose) {
+        const mp = align.mirroredPose;
+        ctx.save();
+        ctx.strokeStyle = "rgba(142, 244, 234, 0.34)";
+        ctx.lineWidth = 1.25;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.moveTo(align.x, align.y);
+        ctx.lineTo(mp.x, mp.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        this._drawBobbinShape(ctx, tpl, roseWindow, mp.x, mp.y, mp.rotation, {
+          alpha: align.snapped ? 0.68 : 0.42,
+          ghost: true,
+          isMirror: true,
+          showPins,
+        });
+      }
+
+      // Draw primary active shared bobbin ghost
+      this._drawBobbinShape(ctx, tpl, roseWindow, align.x, align.y, align.rotation, {
+        alpha: align.snapped ? 0.86 : 0.56,
+        ghost: true,
+        isMirror: false,
+        showPins,
+      });
+
+      this.stats.drawCalls += 2;
+    }
+
     _drawAmbientMotes(ctx, engineState) {
       const motes = engineState.world.motes;
       ctx.save();
@@ -871,7 +1131,9 @@
     _drawDebugOverlay(ctx, engineState) {
       const padding = 14;
       const rw = engineState.world.roseWindow;
+      const bs = engineState.world.bobbinSystem;
       const summary = rw ? rw.getSummary() : { total: 0, source: 0, target: 0, axes: 0 };
+      const bSummary = bs ? bs.getSummary() : { placedCount: 0, activeShapeId: "-", activeAngleDeg: 0, activeMatches: 0 };
       const hovered = rw && engineState.ui.hoveredPaneId
         ? rw.getPaneById(engineState.ui.hoveredPaneId)
         : null;
@@ -880,11 +1142,11 @@
         `STATE   : ${engineState.state}`,
         `FPS     : ${engineState.metrics.fps.toFixed(1)}`,
         `RENDER  : ${this.stats.lastRenderMs.toFixed(2)} ms`,
-        `CANVAS  : ${this.canvas.width}x${this.canvas.height} (DPR ${this.dpr})`,
         `PANES   : ${summary.total} (SRC ${summary.source} / SLOT ${summary.target})`,
+        `BOBBIN  : ${bSummary.activeShapeId} @ ${bSummary.activeAngleDeg}°`,
+        `PLACED  : ${bSummary.placedCount} | LINKS: ${bSummary.activeMatches}`,
         `AXES    : ${summary.axes} (${engineState.ui.showAxes ? "ON" : "OFF"})`,
         `HOVER   : ${hovered ? `${hovered.id} [${hovered.role}]` : "none"}`,
-        `POINTER : ${engineState.input.pointer.worldX.toFixed(0)}, ${engineState.input.pointer.worldY.toFixed(0)}`,
         `DRAWS   : ${this.stats.drawCalls}`,
       ];
 
