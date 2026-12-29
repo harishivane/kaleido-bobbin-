@@ -13,7 +13,7 @@
   const KB = (global.KaleidoBobbin = global.KaleidoBobbin || {});
   const { Config } = KB;
 
-  const ANGLE_TOLERANCE = 0.22; // ~12.5 degrees requiring accurate alignment
+  const ANGLE_TOLERANCE = 0.45; // ~25 degrees forgiving alignment tolerance
 
   function wrapAngleSigned(rad) {
     let a = (rad + Math.PI) % (Math.PI * 2);

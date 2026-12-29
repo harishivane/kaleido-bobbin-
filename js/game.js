@@ -890,6 +890,15 @@
           this._emitUi();
           return;
         }
+        // Easy-play assist: auto-match the slot's shape & color if clicking a target slot
+        if (hitPane.role === "target") {
+          const targetShape = hitPane.shape === "circle" ? "medallion" : hitPane.shape;
+          bs.selectShape(targetShape);
+          const tpl = bs.getActiveTemplate();
+          tpl.colorId = hitPane.targetColorId;
+          tpl.setTargetRotation(0);
+          tpl.rotation = 0;
+        }
         if (this.world.audio) this.world.audio.playPlace();
         bs.selectBobbin(null);
         bs.placeOnPane(hitPane, this.world.roseWindow);

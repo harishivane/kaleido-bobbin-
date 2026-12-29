@@ -112,45 +112,45 @@
       showConnectionPointsByDefault: true,
     }),
 
-    // Shared bobbin & connection-point defaults (Phase 4/5)
+    // Shared bobbin & connection-point defaults (Easy & forgiving)
     bobbinSystem: Object.freeze({
-      snapDistance: 28,
-      connectRadius: 34,
+      snapDistance: 38,
+      connectRadius: 42,
       defaultRotationStep: Math.PI / 4, // 45 deg for 8-fold symmetry
       fineRotationStep: Math.PI / 12, // 15 deg fine rotation (Shift + Q/E or Shift + Wheel)
-      rotationEaseSpeed: 12,
-      moveSpeed: 210, // logical px / sec for WASD / Arrow movement
-      fineMoveMultiplier: 0.35, // hold Shift for precision nudge
+      rotationEaseSpeed: 14,
+      moveSpeed: 220, // logical px / sec for WASD / Arrow movement
+      fineMoveMultiplier: 0.4, // hold Shift for precision nudge
       moveBoundsRadius: 276, // keeps movable bobbins inside the outer stone frame
       pinRadius: 3.4,
       socketRadius: 4.0,
     }),
 
-    // Wind-driven moment & rotational physics (Phase 8)
+    // Wind-driven moment & rotational physics (gentle by default)
     wind: Object.freeze({
-      enabledByDefault: true,
+      enabledByDefault: false,
       baseAngle: -Math.PI / 6, // -30 deg (blowing ENE)
-      baseStrength: 0.55, // 0..1 normalized
-      gustAmplitude: 0.25,
-      gustFrequency: 0.85,
-      driftSpeed: 26, // max translational drift px/s on free bobbins
-      torqueFactor: 1.45, // rotational moment strength (rad/s^2)
-      angularDamping: 0.92,
-      streakCount: 28,
-      ebbDuration: 7.0, // seconds per Ebb interval
-      floodDuration: 7.0, // seconds per Flood interval
-      ebbStrengthScale: 0.55,
-      floodStrengthScale: 1.25,
+      baseStrength: 0.35, // 0..1 normalized
+      gustAmplitude: 0.15,
+      gustFrequency: 0.75,
+      driftSpeed: 14, // gentle translational drift px/s
+      torqueFactor: 0.75, // gentle rotational moment
+      angularDamping: 0.94,
+      streakCount: 24,
+      ebbDuration: 9.0,
+      floodDuration: 9.0,
+      ebbStrengthScale: 0.5,
+      floodStrengthScale: 1.0,
     }),
 
-    // Spool energy system (Phase 9)
+    // Spool energy system (generous for easy play)
     spoolEnergy: Object.freeze({
-      max: 100,
-      placeCost: 6,
-      rotateCost: 2,
-      moveCostPerSec: 10,
-      colorCost: 1,
-      lowThreshold: 25,
+      max: 200,
+      placeCost: 2,
+      rotateCost: 0.5,
+      moveCostPerSec: 3,
+      colorCost: 0,
+      lowThreshold: 30,
     }),
 
     // Backlit cathedral stained-glass jewel tones
