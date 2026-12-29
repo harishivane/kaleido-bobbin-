@@ -31,6 +31,9 @@
       this.gustPhase = 0;
       this.tidePhase = "FLOOD"; // "FLOOD" | "EBB"
       this.tideTimer = cfg.floodDuration;
+      this.swirlStrength = 0; // Tangential reversing current (0..1)
+      this.windVariability = 0; // Dynamic wind-angle oscillation (rad)
+      this.currentSign = 1; // +1 clockwise (FLOOD), -1 counter-clockwise (EBB)
       this.streaks = this._createStreaks(cfg.streakCount);
       this.lastMaxTorque = 0;
     }
@@ -45,6 +48,9 @@
       this.gustPhase = 0;
       this.tidePhase = "FLOOD";
       this.tideTimer = cfg.floodDuration;
+      this.swirlStrength = 0;
+      this.windVariability = 0;
+      this.currentSign = 1;
       this.lastMaxTorque = 0;
     }
 
@@ -113,17 +119,22 @@
           if (this.tidePhase === "FLOOD") {
             this.tidePhase = "EBB";
             this.tideTimer = cfg.ebbDuration;
+            this.currentSign = -1;
           } else {
             this.tidePhase = "FLOOD";
             this.tideTimer = cfg.floodDuration;
+            this.currentSign = 1;
           }
           // Reverse wind direction by 180 degrees
           this.targetAngle += Math.PI;
         }
       }
 
-      // Smoothly ease wind direction toward targetAngle
-      const dirDiff = this.targetAngle - this.angle;
+      // Dynamic changing wind direction oscillation + smooth easing
+      const dynamicAngle =
+        this.targetAngle +
+        (this.windVariability > 0 ? Math.sin(this.gustPhase * 0.45) * this.windVariability : 0);
+      const dirDiff = dynamicAngle - this.angle;
       this.angle += dirDiff * Math.min(1, dt * 4.5);
 
       // Sinusoidal gust modulation scaled by Flood vs Ebb interval
@@ -171,11 +182,22 @@
         const resistance = b.placedPaneId ? 0.22 : 1.0;
         b.targetRotation += torque * resistance * dt;
 
-        // Dynamic translational wind drift (free bobbins drift, pinned bobbins sway subtly)
+        // Dynamic translational wind drift + reversing tangential current
         const driftScale = b.placedPaneId ? 0.12 : 1.0;
         const drift = cfg.driftSpeed * this.effectiveStrength * driftScale * dt;
-        const nextX = b.x + Math.cos(this.angle) * drift;
-        const nextY = b.y + Math.sin(this.angle) * drift;
+        let nextX = b.x + Math.cos(this.angle) * drift;
+        let nextY = b.y + Math.sin(this.angle) * drift;
+
+        if (this.swirlStrength > 0) {
+          const dist = Math.hypot(b.x, b.y) || 1;
+          const tangX = (-b.y / dist) * this.currentSign;
+          const tangY = (b.x / dist) * this.currentSign;
+          const swirlMove = cfg.driftSpeed * 0.7 * this.swirlStrength * driftScale * dt;
+          nextX += tangX * swirlMove;
+          nextY += tangY * swirlMove;
+          b.targetRotation += this.currentSign * this.swirlStrength * 0.45 * resistance * dt;
+        }
+
         const clamped = bobbinSystem.clampToBounds(nextX, nextY);
         b.x = clamped.x;
         b.y = clamped.y;

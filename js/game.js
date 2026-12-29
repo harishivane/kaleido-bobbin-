@@ -209,6 +209,8 @@
         if (lvl) {
           this.world.wind.enabled = lvl.windEnabled;
           this.world.wind.baseStrength = lvl.windStrength;
+          this.world.wind.swirlStrength = lvl.swirlStrength || 0;
+          this.world.wind.windVariability = lvl.windVariability || 0;
         }
       }
       if (this.world.energy) {

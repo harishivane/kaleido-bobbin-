@@ -62,8 +62,25 @@
       misalignedSeed: 4,
       windEnabled: true,
       windStrength: 0.65,
+      swirlStrength: 0.35,
+      windVariability: 0.18,
       guideTip:
-        "Master: 6 symmetry axes (12-fold) · Accurately reposition misaligned bobbins & match all patterns",
+        "Challenge 4: 6 symmetry axes (12-fold) · Counteract shifting wind & reversing currents",
+    }),
+    Object.freeze({
+      number: 5,
+      id: "tempest-vortex",
+      title: "Tempest Vortex",
+      subtitle: "Reversing Currents · Grandmaster",
+      segments: 12,
+      activeRings: Object.freeze(["inner", "lancet", "medallion", "crown"]),
+      misalignedSeed: 6,
+      windEnabled: true,
+      windStrength: 0.85,
+      swirlStrength: 0.65,
+      windVariability: 0.35,
+      guideTip:
+        "Grandmaster: Strong changing wind + reversing currents · Master precision under pressure",
     }),
   ]);
 
