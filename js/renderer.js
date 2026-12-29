@@ -43,6 +43,7 @@
       this.centerY = this.height / 2;
 
       this.bgGradient = null;
+      this.vignetteGradient = null;
       this.customLayers = [];
       this.showDebug = false;
 
@@ -100,6 +101,20 @@
       grad.addColorStop(0.55, Config.palette.bgMid);
       grad.addColorStop(1, Config.palette.bgEdge);
       this.bgGradient = grad;
+
+      const outer = Math.max(this.width, this.height) * 0.74;
+      const inner = Math.min(this.width, this.height) * 0.3;
+      const vig = ctx.createRadialGradient(
+        this.centerX,
+        this.centerY,
+        inner,
+        this.centerX,
+        this.centerY,
+        outer
+      );
+      vig.addColorStop(0, "rgba(0, 0, 0, 0)");
+      vig.addColorStop(1, Config.palette.vignette);
+      this.vignetteGradient = vig;
     }
 
     screenToWorld(clientX, clientY) {
@@ -1411,19 +1426,7 @@
     }
 
     _drawVignette(ctx) {
-      const outer = Math.max(this.width, this.height) * 0.74;
-      const inner = Math.min(this.width, this.height) * 0.3;
-      const grad = ctx.createRadialGradient(
-        this.centerX,
-        this.centerY,
-        inner,
-        this.centerX,
-        this.centerY,
-        outer
-      );
-      grad.addColorStop(0, "rgba(0, 0, 0, 0)");
-      grad.addColorStop(1, Config.palette.vignette);
-      ctx.fillStyle = grad;
+      ctx.fillStyle = this.vignetteGradient || Config.palette.vignette;
       ctx.fillRect(0, 0, this.width, this.height);
       this.stats.drawCalls++;
     }

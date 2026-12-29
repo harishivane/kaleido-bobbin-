@@ -57,6 +57,7 @@
         failureMessage: "",
       };
       this.sessionElapsed = 0;
+      this._windValidateTimer = 0;
 
       this.input = {
         keys: new Set(),
@@ -534,6 +535,13 @@
 
         if (this.world.wind && this.state === GameState.PLAYING && !this.ui.showInstructions) {
           this.world.wind.update(dt, bs);
+          if (this.world.wind.enabled && bs.placedBobbins.length > 0) {
+            this._windValidateTimer += dt;
+            if (this._windValidateTimer >= 0.25) {
+              this._windValidateTimer = 0;
+              this._runValidation(false);
+            }
+          }
         }
 
         if (this.state === GameState.PLAYING) {
