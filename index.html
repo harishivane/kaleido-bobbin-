@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#141022" />
+  <meta name="theme-color" content="#141024" />
   <title>Kaleido Bobbin</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -16,10 +16,10 @@
         width="960"
         height="720"
         role="img"
-        aria-label="Kaleido Bobbin game canvas"
+        aria-label="Kaleido Bobbin stained glass rose window canvas"
       ></canvas>
 
-      <!-- Minimal HUD layer (populated and controlled by game state in later phases) -->
+      <!-- Minimal HUD layer -->
       <header class="hud" id="hud" aria-live="polite">
         <div class="hud-group hud-left">
           <div class="hud-pill">
@@ -37,6 +37,26 @@
             <span class="state-dot" id="state-dot" aria-hidden="true"></span>
             <span class="hud-value" id="hud-state">READY</span>
           </div>
+          <button
+            type="button"
+            class="icon-btn"
+            id="btn-axes"
+            aria-label="Toggle symmetry axes"
+            title="Toggle Symmetry Axes (A)"
+            aria-pressed="true"
+          >
+            <span aria-hidden="true">&#10040;</span>
+          </button>
+          <button
+            type="button"
+            class="icon-btn"
+            id="btn-guides"
+            aria-label="Toggle puzzle slot guides"
+            title="Toggle Puzzle Guides (G)"
+            aria-pressed="true"
+          >
+            <span aria-hidden="true">&#9671;</span>
+          </button>
           <button
             type="button"
             class="icon-btn"
@@ -60,13 +80,21 @@
         </div>
       </header>
 
+      <!-- Bottom puzzle-area inspector chip (visible during PLAYING) -->
+      <footer class="zone-bar" id="zone-bar" hidden aria-live="polite">
+        <div class="zone-pill">
+          <span class="zone-dot" aria-hidden="true"></span>
+          <span id="zone-text">Hover a glass pane to inspect its symmetry pair</span>
+        </div>
+      </footer>
+
       <!-- Title / Ready overlay -->
       <section class="overlay" id="overlay-title" aria-labelledby="game-title">
         <div class="overlay-card">
-          <p class="eyebrow">Phase 1 &middot; Engine Ready</p>
+          <p class="eyebrow">Phase 2 &middot; Rose Window</p>
           <h1 id="game-title" class="game-title">Kaleido Bobbin</h1>
           <p class="subtitle">
-            Canvas configured, game loop initialized, and radial rendering system active.
+            Stained-glass rose window with decorative borders, symmetry axes, and mapped puzzle areas.
           </p>
           <div class="overlay-actions">
             <button type="button" class="primary-btn" id="btn-start">
@@ -74,9 +102,10 @@
             </button>
           </div>
           <p class="hint-row">
+            <span><kbd>A</kbd> Axes</span>
+            <span><kbd>G</kbd> Guides</span>
             <span><kbd>P</kbd> Pause</span>
             <span><kbd>D</kbd> Debug</span>
-            <span><kbd>R</kbd> Reset</span>
           </p>
         </div>
       </section>
@@ -93,7 +122,6 @@
         </div>
       </section>
 
-      <!-- Fallback for disabled JS -->
       <noscript>
         <div class="overlay">
           <div class="overlay-card">
@@ -106,6 +134,7 @@
   </main>
 
   <script src="js/config.js" defer></script>
+  <script src="js/rose-window.js" defer></script>
   <script src="js/renderer.js" defer></script>
   <script src="js/game.js" defer></script>
   <script src="js/main.js" defer></script>

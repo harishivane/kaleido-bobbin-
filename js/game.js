@@ -1,12 +1,12 @@
 /**
- * Kaleido Bobbin — Core Game Engine & State Structure (Phase 1)
+ * Kaleido Bobbin — Core Game Engine & State Structure (Phase 2)
  *
  * Provides:
  * - GameState lifecycle (BOOT -> TITLE -> PLAYING <-> PAUSED -> GAME_OVER)
  * - Fixed-timestep accumulator loop with clamped frame delta
  * - Unified keyboard + pointer input state mapped into world coordinates
- * - Entity / ambient world containers ready for Phase 2 gameplay systems
- * - Event hooks (onStateChange, onHudChange, onUpdate)
+ * - Rose window puzzle-area instance with Path2D hover & selection inspection
+ * - Toggleable symmetry axes (A) and puzzle zone guides (G)
  */
 (function (global) {
   "use strict";
@@ -25,7 +25,6 @@
       this.accumulator = 0;
       this.time = 0;
 
-      // Simulation metrics for debug overlay & profiling
       this.metrics = {
         fps: 60,
         frameDt: Config.timing.fixedDt,
@@ -33,13 +32,11 @@
         fpsFrames: 0,
       };
 
-      // HUD data snapshot (mutated by gameplay in later phases)
       this.hud = {
         score: 0,
         level: 1,
       };
 
-      // Kaleidoscope visual/simulation core parameters
       this.kaleido = {
         segments: Config.kaleido.segments,
         mirror: Config.kaleido.mirror,
@@ -47,7 +44,14 @@
         pulse: 0,
       };
 
-      // Input state (normalized for Phase 2 mechanics)
+      // Phase 2 interactive UI/inspection state
+      this.ui = {
+        showAxes: Config.kaleido.showAxesByDefault,
+        showPuzzleGuides: Config.kaleido.showPuzzleGuidesByDefault,
+        hoveredPaneId: null,
+        selectedPaneId: null,
+      };
+
       this.input = {
         keys: new Set(),
         pointer: {
@@ -60,18 +64,18 @@
         },
       };
 
-      // Structured world container ready for entities, threads, pickups & particles
       this.world = {
+        roseWindow: KB.RoseWindow ? new KB.RoseWindow(Config.kaleido.segments) : null,
         motes: this._createAmbientMotes(Config.kaleido.ambientMoteCount),
         entities: [],
         threads: [],
         particles: [],
       };
 
-      // Subscribers
       this.listeners = {
         stateChange: [],
         hudChange: [],
+        uiChange: [],
         update: [],
       };
 
@@ -89,6 +93,7 @@
       this._attachEvents();
       this.setState(GameState.TITLE);
       this._emitHud();
+      this._emitUi();
       this.startLoop();
       return this;
     }
@@ -114,7 +119,11 @@
       if (this.state === nextState) return;
       const prevState = this.state;
       this.state = nextState;
+      if (nextState !== GameState.PLAYING) {
+        this.ui.hoveredPaneId = null;
+      }
       this.listeners.stateChange.forEach((cb) => cb(nextState, prevState));
+      this._emitUi();
     }
 
     startGame() {
@@ -140,15 +149,31 @@
       this.hud.level = 1;
       this.kaleido.angle = 0;
       this.kaleido.pulse = 0;
+      this.ui.hoveredPaneId = null;
+      this.ui.selectedPaneId = null;
       this.world.entities.length = 0;
       this.world.threads.length = 0;
       this.world.particles.length = 0;
       this._emitHud();
+      this._emitUi();
     }
 
     toggleDebug() {
       this.renderer.showDebug = !this.renderer.showDebug;
+      this._emitUi();
       return this.renderer.showDebug;
+    }
+
+    toggleAxes() {
+      this.ui.showAxes = !this.ui.showAxes;
+      this._emitUi();
+      return this.ui.showAxes;
+    }
+
+    togglePuzzleGuides() {
+      this.ui.showPuzzleGuides = !this.ui.showPuzzleGuides;
+      this._emitUi();
+      return this.ui.showPuzzleGuides;
     }
 
     startLoop() {
@@ -175,7 +200,6 @@
       const frameDt = Math.max(0, Math.min(rawDt, Config.timing.maxFrameDt));
       this.metrics.frameDt = frameDt;
 
-      // Smooth FPS readout sampled every 250ms
       this.metrics.fpsTimer += rawDt;
       this.metrics.fpsFrames += 1;
       if (this.metrics.fpsTimer >= 0.25) {
@@ -184,7 +208,6 @@
         this.metrics.fpsFrames = 0;
       }
 
-      // Fixed-timestep simulation accumulator
       const { fixedDt, maxStepsPerFrame } = Config.timing;
       this.accumulator += frameDt;
       let steps = 0;
@@ -205,45 +228,40 @@
 
       this.time += dt;
 
-      // Subtle ambient rosette & bobbin motion
       const speed =
         this.state === GameState.PLAYING
           ? Config.kaleido.playingRotationSpeed
           : Config.kaleido.baseRotationSpeed;
 
       this.kaleido.angle = (this.kaleido.angle + speed * dt) % (Math.PI * 2);
-      this.kaleido.pulse += dt * (this.state === GameState.PLAYING ? 2.4 : 1.4);
+      this.kaleido.pulse += dt * (this.state === GameState.PLAYING ? 2.2 : 1.4);
 
-      // Drift ambient motes along circular orbits
       const motes = this.world.motes;
       for (let i = 0; i < motes.length; i++) {
-        const m = motes[i];
-        m.angle += m.orbitSpeed * dt;
+        motes[i].angle += motes[i].orbitSpeed * dt;
       }
 
-      // Notify Phase 2+ gameplay subsystems
       this.listeners.update.forEach((cb) => cb(dt, this));
     }
 
     _createAmbientMotes(count) {
       const palette = Config.palette.threads;
-      const maxR = Config.world.arenaRadius * 1.18;
-      const minR = Config.world.innerRingRadius * 1.1;
+      const maxR = Config.roseWindow.frameOuter * 1.18;
+      const minR = Config.roseWindow.frameInner * 0.96;
       const motes = [];
 
       for (let i = 0; i < count; i++) {
-        // Deterministic-feeling spread without clustering
         const seed = (i + 1) * 1.6180339;
         const frac = seed - Math.floor(seed);
         motes.push({
           angle: (i / count) * Math.PI * 2 + frac * 0.4,
           radius: minR + frac * (maxR - minR),
-          size: 1.4 + (i % 3) * 0.9,
-          orbitSpeed: (i % 2 === 0 ? 1 : -1) * (0.04 + frac * 0.08),
-          twinkleSpeed: 1.2 + frac * 2.2,
+          size: 1.3 + (i % 3) * 0.85,
+          orbitSpeed: (i % 2 === 0 ? 1 : -1) * (0.03 + frac * 0.06),
+          twinkleSpeed: 1.1 + frac * 2.0,
           phase: i * 0.9,
-          alpha: 0.25 + frac * 0.45,
-          color: i % 4 === 0 ? Config.palette.brass : palette[i % palette.length],
+          alpha: 0.22 + frac * 0.42,
+          color: i % 3 === 0 ? Config.palette.brass : palette[i % palette.length],
         });
       }
 
@@ -252,6 +270,41 @@
 
     _emitHud() {
       this.listeners.hudChange.forEach((cb) => cb({ ...this.hud }));
+    }
+
+    _emitUi() {
+      const rw = this.world.roseWindow;
+      const activeId = this.ui.hoveredPaneId || this.ui.selectedPaneId;
+      const activePane = rw && activeId ? rw.getPaneById(activeId) : null;
+      this.listeners.uiChange.forEach((cb) =>
+        cb({
+          ...this.ui,
+          showDebug: this.renderer.showDebug,
+          activePane,
+          summary: rw ? rw.getSummary() : null,
+        })
+      );
+    }
+
+    _updateHoverPane() {
+      if (this.state !== GameState.PLAYING || !this.world.roseWindow) {
+        if (this.ui.hoveredPaneId !== null) {
+          this.ui.hoveredPaneId = null;
+          this._emitUi();
+        }
+        return;
+      }
+
+      const hit = this.world.roseWindow.hitTest(
+        this.renderer.ctx,
+        this.input.pointer.worldX,
+        this.input.pointer.worldY
+      );
+      const nextId = hit ? hit.id : null;
+      if (nextId !== this.ui.hoveredPaneId) {
+        this.ui.hoveredPaneId = nextId;
+        this._emitUi();
+      }
     }
 
     _attachEvents() {
@@ -290,10 +343,10 @@
         this.togglePause();
       } else if (key === "d") {
         this.toggleDebug();
-        const debugBtn = document.getElementById("btn-debug");
-        if (debugBtn) {
-          debugBtn.setAttribute("aria-pressed", String(this.renderer.showDebug));
-        }
+      } else if (key === "a") {
+        this.toggleAxes();
+      } else if (key === "g") {
+        this.togglePuzzleGuides();
       } else if (key === "r" && (this.state === GameState.PLAYING || this.state === GameState.PAUSED)) {
         this.reset();
         this.setState(GameState.PLAYING);
@@ -313,11 +366,21 @@
       this.input.pointer.worldX = worldPos.x;
       this.input.pointer.worldY = worldPos.y;
       this.input.pointer.inside = true;
+      this._updateHoverPane();
     }
 
     _handlePointerDown(event) {
       this._handlePointerMove(event);
       this.input.pointer.down = true;
+      if (this.state === GameState.PLAYING && this.world.roseWindow) {
+        const hit = this.world.roseWindow.hitTest(
+          this.renderer.ctx,
+          this.input.pointer.worldX,
+          this.input.pointer.worldY
+        );
+        this.ui.selectedPaneId = hit ? hit.id : null;
+        this._emitUi();
+      }
     }
 
     _handlePointerUp() {
@@ -327,6 +390,10 @@
     _handlePointerLeave() {
       this.input.pointer.inside = false;
       this.input.pointer.down = false;
+      if (this.ui.hoveredPaneId !== null) {
+        this.ui.hoveredPaneId = null;
+        this._emitUi();
+      }
     }
   }
 

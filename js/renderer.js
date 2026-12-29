@@ -1,12 +1,17 @@
 /**
- * Kaleido Bobbin — HTML5 Canvas Rendering System (Phase 1)
+ * Kaleido Bobbin — HTML5 Canvas Rendering System (Phase 2)
  *
- * Responsibilities:
- * - DPR-aware canvas sizing & responsive viewport fit
- * - Logical world <-> screen coordinate transforms (world origin 0,0 at center)
- * - Layered rendering pipeline (background, loom guides, kaleidoscope, entities, fx, debug)
- * - Reusable radial symmetry helper for Kaleidoscope thread art
- * - Procedural centerpiece bobbin & rosette rendered live across states
+ * Layered architectural pipeline:
+ * 1. Backlit stone atelier backdrop & subtle corner spandrel tracery
+ * 2. Cathedral rose window stone & lead base shadow
+ * 3. Stained-glass panes (luminous radial gradients on Title / Source / Axis panes;
+ *    frosted etched puzzle slots on Target panes during Playing)
+ * 4. Lead came outlines with subtle beveled specular highlights
+ * 5. Decorative outer borders (scalloped cusps, double brass trim, pearls, cabochons)
+ * 6. Primary & secondary symmetry axes with compass finials (toggleable via A)
+ * 7. Interactive puzzle-area hover, selection & mirrored-peer link arcs (toggleable via G)
+ * 8. Central Kaleido Bobbin nestled inside the leaded oculus
+ * 9. Ambient dust motes, vignette, and optional debug overlay
  */
 (function (global) {
   "use strict";
@@ -30,7 +35,6 @@
         throw new Error("Unable to initialize 2D canvas rendering context.");
       }
 
-      // Viewport metrics (CSS pixels, physical pixels, world scale)
       this.width = Config.world.width;
       this.height = Config.world.height;
       this.dpr = 1;
@@ -38,16 +42,10 @@
       this.centerX = this.width / 2;
       this.centerY = this.height / 2;
 
-      // Cached background gradient rebuilt only on resize
       this.bgGradient = null;
-
-      // Registered render layers for Phase 2+ extensibility
       this.customLayers = [];
-
-      // Debug overlay state
       this.showDebug = false;
 
-      // Last frame stats
       this.stats = {
         drawCalls: 0,
         lastRenderMs: 0,
@@ -56,17 +54,10 @@
       this.resize();
     }
 
-    /**
-     * Register a custom world-space render callback.
-     * layerName: 'underlay' | 'entities' | 'fx'
-     */
     addLayer(layerName, drawFn) {
       this.customLayers.push({ layerName, drawFn });
     }
 
-    /**
-     * Fit the canvas to its container at capped devicePixelRatio for sharp HiDPI output.
-     */
     resize() {
       const rect = this.container
         ? this.container.getBoundingClientRect()
@@ -82,7 +73,6 @@
       this.centerX = cssWidth / 2;
       this.centerY = cssHeight / 2;
 
-      // Maintain uniform aspect ratio inside the logical reference box
       const scaleX = cssWidth / Config.world.width;
       const scaleY = cssHeight / Config.world.height;
       this.scale = Math.min(scaleX, scaleY);
@@ -101,20 +91,17 @@
       const grad = ctx.createRadialGradient(
         this.centerX,
         this.centerY,
-        maxRadius * 0.04,
+        maxRadius * 0.05,
         this.centerX,
         this.centerY,
         maxRadius
       );
       grad.addColorStop(0, Config.palette.bgCenter);
-      grad.addColorStop(0.54, Config.palette.bgMid);
+      grad.addColorStop(0.55, Config.palette.bgMid);
       grad.addColorStop(1, Config.palette.bgEdge);
       this.bgGradient = grad;
     }
 
-    /**
-     * Convert CSS pixel coordinates relative to canvas into logical world coordinates.
-     */
     screenToWorld(clientX, clientY) {
       const rect = this.canvas.getBoundingClientRect();
       const localX = clientX - rect.left;
@@ -125,9 +112,6 @@
       };
     }
 
-    /**
-     * Convert logical world coordinates into CSS pixel coordinates on the canvas.
-     */
     worldToScreen(worldX, worldY) {
       return {
         x: this.centerX + worldX * this.scale,
@@ -136,7 +120,7 @@
     }
 
     /**
-     * Execute drawFn across evenly spaced radial symmetry wedges (with optional mirror).
+     * Reusable radial symmetry helper kept for Phase 3 thread effects & overlays.
      */
     drawRadialSymmetry(segments, drawFn, mirror = true) {
       const ctx = this.ctx;
@@ -158,33 +142,56 @@
       }
     }
 
-    /**
-     * Main frame render entrypoint called by GameEngine each animation frame.
-     */
     render(engineState) {
       const startTs = performance.now();
       const ctx = this.ctx;
       this.stats.drawCalls = 0;
 
-      // Reset transform to CSS pixel space scaled by DPR
       ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
-      // 1. Screen-space backdrop
+      // 1. Screen-space backdrop + subtle corner stone tracery
       this._drawBackground(ctx);
+      this._drawCornerSpandrels(ctx);
 
-      // 2. Enter centered logical world coordinate space
+      // 2. Centered logical world coordinate space
       ctx.save();
       ctx.translate(this.centerX, this.centerY);
       ctx.scale(this.scale, this.scale);
 
-      this._drawLoomGuides(ctx, engineState);
+      const roseWindow = engineState.world.roseWindow;
+      const isTitleShowcase = engineState.state === GameState.TITLE || engineState.state === GameState.BOOT;
+
+      this._drawWindowBacklight(ctx, engineState.time);
       this._invokeCustomLayers("underlay", ctx, engineState);
 
+      if (roseWindow) {
+        // Gentle slow rotation on Title showcase; locked upright during Playing for puzzle clarity
+        const windowAngle = isTitleShowcase ? engineState.kaleido.angle : 0;
+        ctx.save();
+        ctx.rotate(windowAngle);
+
+        this._drawWindowBed(ctx);
+        this._drawStainedGlassPanes(ctx, roseWindow, engineState, isTitleShowcase);
+        this._drawInnerTraceryRings(ctx);
+        this._drawDecorativeBorder(ctx, roseWindow);
+
+        if (engineState.ui.showPuzzleGuides && !isTitleShowcase) {
+          this._drawPuzzleZoneIndicators(ctx, roseWindow, engineState.time);
+        }
+
+        if (engineState.ui.showAxes) {
+          this._drawSymmetryAxes(ctx, roseWindow, engineState, isTitleShowcase);
+        }
+
+        if (!isTitleShowcase) {
+          this._drawPaneInteractions(ctx, roseWindow, engineState);
+        }
+
+        ctx.restore();
+      }
+
       this._drawAmbientMotes(ctx, engineState);
-      this._drawKaleidoRosette(ctx, engineState);
-
       this._invokeCustomLayers("entities", ctx, engineState);
-
       this._drawCenterBobbin(ctx, engineState);
 
       if (engineState.state === GameState.PLAYING && engineState.input.pointer.inside) {
@@ -194,7 +201,7 @@
       this._invokeCustomLayers("fx", ctx, engineState);
       ctx.restore();
 
-      // 3. Screen-space vignette & optional debug overlay
+      // 3. Vignette & optional debug overlay
       this._drawVignette(ctx);
       if (this.showDebug) {
         this._drawDebugOverlay(ctx, engineState);
@@ -221,9 +228,601 @@
       this.stats.drawCalls++;
     }
 
+    /**
+     * Delicate brass filigree arcs tucked into the four corners of the canvas.
+     */
+    _drawCornerSpandrels(ctx) {
+      const w = this.width;
+      const h = this.height;
+      const arm = Math.min(w, h) * 0.16;
+      const corners = [
+        { x: 0, y: 0, sx: 1, sy: 1 },
+        { x: w, y: 0, sx: -1, sy: 1 },
+        { x: w, y: h, sx: -1, sy: -1 },
+        { x: 0, y: h, sx: 1, sy: -1 },
+      ];
+
+      ctx.save();
+      ctx.strokeStyle = "rgba(232, 197, 118, 0.16)";
+      ctx.lineWidth = 1.25;
+
+      corners.forEach((c) => {
+        ctx.save();
+        ctx.translate(c.x, c.y);
+        ctx.scale(c.sx, c.sy);
+
+        // Outer border arc
+        ctx.beginPath();
+        ctx.arc(0, 0, arm, 0, Math.PI / 2);
+        ctx.stroke();
+
+        // Inner concentric filigree arc
+        ctx.beginPath();
+        ctx.arc(0, 0, arm * 0.72, 0, Math.PI / 2);
+        ctx.strokeStyle = "rgba(232, 197, 118, 0.1)";
+        ctx.stroke();
+
+        // Corner rosette bud
+        ctx.fillStyle = "rgba(232, 197, 118, 0.22)";
+        ctx.beginPath();
+        ctx.arc(arm * 0.24, arm * 0.24, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      });
+
+      ctx.restore();
+      this.stats.drawCalls++;
+    }
+
+    /**
+     * Warm sunlit cathedral aura radiating softly behind the rose window.
+     */
+    _drawWindowBacklight(ctx, time) {
+      const outer = Config.roseWindow.frameOuter;
+      const pulse = 1 + Math.sin(time * 0.9) * 0.03;
+
+      ctx.save();
+      const glow = ctx.createRadialGradient(0, 0, outer * 0.2, 0, 0, outer * 1.26 * pulse);
+      glow.addColorStop(0, "rgba(249, 227, 168, 0.14)");
+      glow.addColorStop(0.55, "rgba(155, 114, 242, 0.1)");
+      glow.addColorStop(0.84, "rgba(78, 205, 196, 0.05)");
+      glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, 0, outer * 1.26 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      this.stats.drawCalls++;
+    }
+
+    /**
+     * Dark recessed lead & stone backing plate behind all glass cells.
+     */
+    _drawWindowBed(ctx) {
+      const rw = Config.roseWindow;
+      ctx.save();
+
+      // Deep ambient drop shadow behind the stone frame
+      ctx.beginPath();
+      ctx.arc(0, 0, rw.frameOuter + 8, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(4, 2, 10, 0.58)";
+      ctx.fill();
+
+      // Dark lead bed holding the glass panes
+      ctx.beginPath();
+      ctx.arc(0, 0, rw.frameInner + 2, 0, Math.PI * 2);
+      const bedGrad = ctx.createRadialGradient(0, 0, rw.oculusRadius * 0.6, 0, 0, rw.frameInner);
+      bedGrad.addColorStop(0, "#1d1633");
+      bedGrad.addColorStop(0.65, "#110d20");
+      bedGrad.addColorStop(1, "#0a0714");
+      ctx.fillStyle = bedGrad;
+      ctx.fill();
+
+      ctx.restore();
+      this.stats.drawCalls++;
+    }
+
+    /**
+     * Render every stained-glass pane with luminous jewel gradients or frosted puzzle slots.
+     */
+    _drawStainedGlassPanes(ctx, roseWindow, engineState, isTitleShowcase) {
+      const { panes } = roseWindow;
+      const rw = Config.roseWindow;
+      const time = engineState.time;
+
+      for (let i = 0; i < panes.length; i++) {
+        const pane = panes[i];
+        const showLitGlass = isTitleShowcase || pane.role !== "target" || pane.currentColorId !== null;
+
+        ctx.save();
+        if (showLitGlass) {
+          const colorId = isTitleShowcase
+            ? pane.targetColorId
+            : pane.currentColorId || pane.targetColorId;
+          const color = roseWindow.getColorSpec(colorId);
+          const shimmer = 0.92 + 0.08 * Math.sin(time * 1.4 + i * 0.7);
+
+          const grad = ctx.createRadialGradient(
+            pane.center.x * 0.86,
+            pane.center.y * 0.86,
+            2,
+            pane.center.x,
+            pane.center.y,
+            pane.shapeRadius * 2.15
+          );
+          grad.addColorStop(0, color.core);
+          grad.addColorStop(0.46, color.mid);
+          grad.addColorStop(1, color.deep);
+
+          ctx.globalAlpha = shimmer;
+          ctx.fillStyle = grad;
+          ctx.fill(pane.path);
+
+          // Internal backlit specular crescent
+          ctx.clip(pane.path);
+          const spec = ctx.createLinearGradient(
+            pane.center.x - pane.shapeRadius,
+            pane.center.y - pane.shapeRadius,
+            pane.center.x + pane.shapeRadius,
+            pane.center.y + pane.shapeRadius
+          );
+          spec.addColorStop(0, "rgba(255, 252, 240, 0.28)");
+          spec.addColorStop(0.38, "rgba(255, 252, 240, 0.04)");
+          spec.addColorStop(1, "rgba(8, 4, 18, 0.24)");
+          ctx.fillStyle = spec;
+          ctx.fillRect(
+            pane.center.x - pane.shapeRadius * 2.5,
+            pane.center.y - pane.shapeRadius * 2.5,
+            pane.shapeRadius * 5,
+            pane.shapeRadius * 5
+          );
+        } else {
+          // Frosted translucent puzzle slot awaiting bobbin thread color in Phase 3
+          const slotGrad = ctx.createRadialGradient(
+            pane.center.x,
+            pane.center.y,
+            2,
+            pane.center.x,
+            pane.center.y,
+            pane.shapeRadius * 2
+          );
+          slotGrad.addColorStop(0, "rgba(225, 218, 245, 0.14)");
+          slotGrad.addColorStop(0.7, "rgba(95, 86, 130, 0.09)");
+          slotGrad.addColorStop(1, "rgba(28, 22, 48, 0.26)");
+          ctx.fillStyle = slotGrad;
+          ctx.fill(pane.path);
+
+          // Subtle diagonal leaded-glass etching inside unfilled puzzle slots
+          ctx.clip(pane.path);
+          ctx.strokeStyle = "rgba(232, 197, 118, 0.085)";
+          ctx.lineWidth = 1;
+          const r = pane.shapeRadius * 2.2;
+          for (let d = -r * 2; d <= r * 2; d += 9) {
+            ctx.beginPath();
+            ctx.moveTo(pane.center.x + d - r, pane.center.y - r);
+            ctx.lineTo(pane.center.x + d + r, pane.center.y + r);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+
+        // Dark cathedral lead came border + thin warm highlight
+        ctx.save();
+        ctx.strokeStyle = Config.palette.leadCame;
+        ctx.lineWidth = pane.ring === "inner" ? rw.fineLeadWidth + 1.2 : rw.leadWidth;
+        ctx.lineJoin = "round";
+        ctx.stroke(pane.path);
+
+        ctx.strokeStyle = showLitGlass
+          ? "rgba(255, 244, 214, 0.18)"
+          : "rgba(232, 197, 118, 0.22)";
+        ctx.lineWidth = 0.9;
+        ctx.stroke(pane.path);
+        ctx.restore();
+      }
+
+      this.stats.drawCalls += panes.length;
+    }
+
+    /**
+     * Slender brass mullions separating the inner collar, lancet, and crown rings.
+     */
+    _drawInnerTraceryRings(ctx) {
+      const rw = Config.roseWindow;
+      const rings = [
+        { r: rw.oculusRadius + 2, w: 3.2, color: Config.palette.brass },
+        { r: (rw.innerOuter + rw.lancetInner) / 2, w: 2.2, color: "rgba(232, 197, 118, 0.56)" },
+        { r: (rw.lancetOuter + rw.crownInner) / 2, w: 2.4, color: "rgba(232, 197, 118, 0.62)" },
+      ];
+
+      ctx.save();
+      rings.forEach((ring) => {
+        // Recessed lead groove
+        ctx.beginPath();
+        ctx.arc(0, 0, ring.r, 0, Math.PI * 2);
+        ctx.strokeStyle = Config.palette.leadCame;
+        ctx.lineWidth = ring.w + 3.2;
+        ctx.stroke();
+
+        // Gilded brass inlay fillet
+        ctx.beginPath();
+        ctx.arc(0, 0, ring.r, 0, Math.PI * 2);
+        ctx.strokeStyle = ring.color;
+        ctx.lineWidth = ring.w;
+        ctx.stroke();
+      });
+      ctx.restore();
+      this.stats.drawCalls += rings.length;
+    }
+
+    /**
+     * Ornate outer stone & brass frame with inward cusps, pearl beads, and jewel cabochons.
+     */
+    _drawDecorativeBorder(ctx, roseWindow) {
+      const rw = Config.roseWindow;
+      const p = Config.palette;
+      const midR = (rw.frameInner + rw.frameOuter) / 2;
+      const bandW = rw.frameOuter - rw.frameInner;
+
+      ctx.save();
+
+      // Main beveled stone ring
+      const stoneGrad = ctx.createRadialGradient(0, 0, rw.frameInner, 0, 0, rw.frameOuter);
+      stoneGrad.addColorStop(0, p.stoneDark);
+      stoneGrad.addColorStop(0.28, p.stoneLight);
+      stoneGrad.addColorStop(0.66, p.stoneMid);
+      stoneGrad.addColorStop(1, p.stoneDark);
+
+      ctx.beginPath();
+      ctx.arc(0, 0, midR, 0, Math.PI * 2);
+      ctx.strokeStyle = stoneGrad;
+      ctx.lineWidth = bandW;
+      ctx.stroke();
+
+      // Double gilded brass trim rings
+      [rw.frameInner, rw.frameOuter].forEach((radius, idx) => {
+        ctx.beginPath();
+        ctx.arc(0, 0, radius, 0, Math.PI * 2);
+        ctx.strokeStyle = idx === 0 ? p.brassBright : p.brass;
+        ctx.lineWidth = idx === 0 ? 2.4 : 2.8;
+        ctx.stroke();
+      });
+
+      // Subtle inner brass hairline inside frame
+      ctx.beginPath();
+      ctx.arc(0, 0, rw.frameInner + 9, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(232, 197, 118, 0.25)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      // Inward scalloped gothic cusps along inner border rim
+      roseWindow.border.cusps.forEach((cusp) => {
+        ctx.save();
+        ctx.translate(cusp.x, cusp.y);
+        ctx.rotate(cusp.angle + Math.PI);
+        const s = cusp.isMajor ? 7.5 : 4.5;
+        ctx.beginPath();
+        ctx.moveTo(0, -s * 0.72);
+        ctx.quadraticCurveTo(s * 0.7, 0, s, 0);
+        ctx.quadraticCurveTo(s * 0.7, 0, 0, s * 0.72);
+        ctx.closePath();
+        ctx.fillStyle = cusp.isMajor ? p.brass : "rgba(232, 197, 118, 0.58)";
+        ctx.fill();
+        ctx.restore();
+      });
+
+      // Beaded pearl rim
+      ctx.fillStyle = "rgba(247, 241, 227, 0.62)";
+      roseWindow.border.pearls.forEach((pearl) => {
+        if (pearl.skip) return;
+        ctx.beginPath();
+        ctx.arc(pearl.x, pearl.y, 1.55, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Alternating diamond cabochon jewels set into the stone band
+      roseWindow.border.cabochons.forEach((cab) => {
+        const spec = roseWindow.getColorSpec(cab.colorId);
+        const r = cab.isMajor ? 6.2 : 4.4;
+        ctx.save();
+        ctx.translate(cab.x, cab.y);
+        ctx.rotate(cab.angle + Math.PI / 4);
+
+        // Brass bezel setting
+        ctx.fillStyle = p.brassDeep;
+        ctx.strokeStyle = p.brassBright;
+        ctx.lineWidth = 1;
+        ctx.fillRect(-r - 1.5, -r - 1.5, (r + 1.5) * 2, (r + 1.5) * 2);
+        ctx.strokeRect(-r - 1.5, -r - 1.5, (r + 1.5) * 2, (r + 1.5) * 2);
+
+        // Jewel facet
+        ctx.fillStyle = cab.isMajor ? spec.core : p.brass;
+        ctx.fillRect(-r * 0.75, -r * 0.75, r * 1.5, r * 1.5);
+        ctx.restore();
+      });
+
+      ctx.restore();
+      this.stats.drawCalls += 5;
+    }
+
+    /**
+     * Draw clear primary reflection axis & secondary radial fold axes.
+     */
+    _drawSymmetryAxes(ctx, roseWindow, engineState, isTitleShowcase) {
+      const rw = Config.roseWindow;
+      const extent = rw.frameOuter + 24;
+      const innerStart = rw.oculusRadius + 4;
+
+      ctx.save();
+      roseWindow.axes.forEach((axis) => {
+        const isMirror = axis.type === "mirror";
+        const isCardinal = axis.type === "cardinal";
+        const cos = Math.cos(axis.angle);
+        const sin = Math.sin(axis.angle);
+
+        ctx.save();
+        if (isMirror) {
+          ctx.strokeStyle = isTitleShowcase
+            ? "rgba(249, 227, 168, 0.45)"
+            : Config.palette.axisPrimary;
+          ctx.lineWidth = isTitleShowcase ? 1.5 : 2.2;
+          ctx.setLineDash([10, 6]);
+        } else if (isCardinal) {
+          ctx.strokeStyle = "rgba(232, 197, 118, 0.36)";
+          ctx.lineWidth = 1.25;
+          ctx.setLineDash([6, 8]);
+        } else {
+          ctx.strokeStyle = Config.palette.axisSecondary;
+          ctx.lineWidth = 1;
+          ctx.setLineDash([3, 7]);
+        }
+
+        // Draw opposite rays from the oculus outward past the decorative rim
+        ctx.beginPath();
+        ctx.moveTo(cos * innerStart, sin * innerStart);
+        ctx.lineTo(cos * extent, sin * extent);
+        ctx.moveTo(-cos * innerStart, -sin * innerStart);
+        ctx.lineTo(-cos * extent, -sin * extent);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Compass diamond finials on primary mirror axis
+        if (isMirror) {
+          [1, -1].forEach((dir) => {
+            const fx = cos * (extent + 2) * dir;
+            const fy = sin * (extent + 2) * dir;
+            ctx.save();
+            ctx.translate(fx, fy);
+            ctx.rotate(Math.PI / 4);
+            ctx.fillStyle = Config.palette.brassBright;
+            ctx.strokeStyle = Config.palette.leadCame;
+            ctx.lineWidth = 1.2;
+            ctx.fillRect(-5, -5, 10, 10);
+            ctx.strokeRect(-5, -5, 10, 10);
+            ctx.restore();
+          });
+        }
+        ctx.restore();
+      });
+
+      // Subtle side badges in PLAYING mode showing Pattern vs Puzzle zone sides
+      if (!isTitleShowcase) {
+        ctx.save();
+        ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        const badgeY = -rw.frameOuter - 20;
+
+        ctx.fillStyle = "rgba(249, 227, 168, 0.78)";
+        ctx.fillText("PATTERN SIDE", -175, badgeY);
+
+        ctx.fillStyle = "rgba(142, 244, 234, 0.85)";
+        ctx.fillText("PUZZLE SLOTS", 175, badgeY);
+        ctx.restore();
+      }
+
+      ctx.restore();
+      this.stats.drawCalls += roseWindow.axes.length;
+    }
+
+    /**
+     * Draw subtle puzzle slot center pegs & dashed rings so players immediately spot fillable zones.
+     */
+    _drawPuzzleZoneIndicators(ctx, roseWindow, time) {
+      const pulse = 0.55 + 0.45 * Math.sin(time * 2.2);
+
+      ctx.save();
+      for (let i = 0; i < roseWindow.panes.length; i++) {
+        const pane = roseWindow.panes[i];
+        if (pane.role !== "target" || pane.currentColorId !== null) continue;
+
+        // Subtle dashed inner ring inside each unfilled target cell
+        ctx.save();
+        ctx.strokeStyle = `rgba(232, 197, 118, ${0.22 + pulse * 0.22})`;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.arc(pane.center.x, pane.center.y, Math.min(8, pane.shapeRadius * 0.44), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Center loom pin dot
+        ctx.fillStyle = `rgba(142, 244, 234, ${0.38 + pulse * 0.3})`;
+        ctx.beginPath();
+        ctx.arc(pane.center.x, pane.center.y, 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+      this.stats.drawCalls++;
+    }
+
+    /**
+     * Highlight hovered or selected puzzle pane along with its mirrored symmetry peer(s).
+     */
+    _drawPaneInteractions(ctx, roseWindow, engineState) {
+      const activeId = engineState.ui.hoveredPaneId || engineState.ui.selectedPaneId;
+      if (!activeId) return;
+
+      const pane = roseWindow.getPaneById(activeId);
+      if (!pane) return;
+
+      const peers = roseWindow.getSymmetricPeers(pane);
+      const pulse = 0.65 + 0.35 * Math.sin(engineState.time * 5);
+
+      ctx.save();
+
+      // Draw subtle glowing arc connecting the pane to its mirrored partner(s)
+      peers.forEach((peer) => {
+        ctx.save();
+        ctx.strokeStyle = `rgba(142, 244, 234, ${0.42 + pulse * 0.3})`;
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.moveTo(pane.center.x, pane.center.y);
+        ctx.lineTo(peer.center.x, peer.center.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Peer highlight outline
+        ctx.strokeStyle = Config.palette.puzzleTargetPulse;
+        ctx.lineWidth = 2.6;
+        ctx.stroke(peer.path);
+
+        ctx.fillStyle = "rgba(142, 244, 234, 0.14)";
+        ctx.fill(peer.path);
+        ctx.restore();
+      });
+
+      // Active hovered/selected pane glow
+      ctx.strokeStyle = Config.palette.brassBright;
+      ctx.lineWidth = 3;
+      ctx.shadowColor = "rgba(249, 227, 168, 0.7)";
+      ctx.shadowBlur = 10;
+      ctx.stroke(pane.path);
+      ctx.shadowBlur = 0;
+
+      ctx.restore();
+      this.stats.drawCalls += 1 + peers.length;
+    }
+
+    _drawAmbientMotes(ctx, engineState) {
+      const motes = engineState.world.motes;
+      ctx.save();
+      for (let i = 0; i < motes.length; i++) {
+        const m = motes[i];
+        const x = Math.cos(m.angle) * m.radius;
+        const y = Math.sin(m.angle) * m.radius;
+        const twinkle = 0.5 + 0.5 * Math.sin(engineState.time * m.twinkleSpeed + m.phase);
+        ctx.globalAlpha = m.alpha * (0.4 + 0.6 * twinkle);
+        ctx.fillStyle = m.color;
+        ctx.beginPath();
+        ctx.arc(x, y, m.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      this.stats.drawCalls++;
+    }
+
+    /**
+     * Central tactile bobbin spindle nestled in the rose window oculus.
+     */
+    _drawCenterBobbin(ctx, engineState) {
+      const r = Config.world.bobbinRadius;
+      const spin = engineState.time * 0.45;
+
+      ctx.save();
+      ctx.rotate(spin);
+
+      // Soft warm glow from oculus core
+      const halo = ctx.createRadialGradient(0, 0, r * 0.25, 0, 0, r * 1.6);
+      halo.addColorStop(0, "rgba(249, 227, 168, 0.28)");
+      halo.addColorStop(0.6, "rgba(155, 114, 242, 0.08)");
+      halo.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.6, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Outer brass flange
+      const flangeGrad = ctx.createLinearGradient(-r, -r, r, r);
+      flangeGrad.addColorStop(0, "#fae4a8");
+      flangeGrad.addColorStop(0.5, "#d8a855");
+      flangeGrad.addColorStop(1, "#8e6224");
+
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fillStyle = "#19122d";
+      ctx.fill();
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = flangeGrad;
+      ctx.stroke();
+
+      // Wound stained-glass silk wraps around core
+      const colors = Config.stainedGlass;
+      const slice = (Math.PI * 2) / colors.length;
+      for (let i = 0; i < colors.length; i++) {
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.67, i * slice + 0.09, (i + 1) * slice - 0.09);
+        ctx.strokeStyle = colors[i].mid;
+        ctx.lineWidth = 8;
+        ctx.lineCap = "round";
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.67, i * slice + 0.18, (i + 1) * slice - 0.28);
+        ctx.strokeStyle = colors[i].core;
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+      }
+
+      // Inner brass spokes
+      ctx.strokeStyle = "rgba(247, 241, 227, 0.45)";
+      ctx.lineWidth = 1.4;
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * 10, Math.sin(a) * 10);
+        ctx.lineTo(Math.cos(a) * (r - 6), Math.sin(a) * (r - 6));
+        ctx.stroke();
+      }
+
+      // Center axle pin
+      ctx.beginPath();
+      ctx.arc(0, 0, 10, 0, Math.PI * 2);
+      ctx.fillStyle = flangeGrad;
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = "#141024";
+      ctx.fill();
+
+      ctx.restore();
+      this.stats.drawCalls++;
+    }
+
+    _drawPointerReticle(ctx, pointer, time) {
+      const ringRadius = 9 + Math.sin(time * 5) * 1.2;
+      ctx.save();
+      ctx.strokeStyle = "rgba(249, 227, 168, 0.8)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(pointer.worldX, pointer.worldY, ringRadius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = Config.palette.ivory;
+      ctx.beginPath();
+      ctx.arc(pointer.worldX, pointer.worldY, 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      this.stats.drawCalls++;
+    }
+
     _drawVignette(ctx) {
-      const outer = Math.max(this.width, this.height) * 0.72;
-      const inner = Math.min(this.width, this.height) * 0.28;
+      const outer = Math.max(this.width, this.height) * 0.74;
+      const inner = Math.min(this.width, this.height) * 0.3;
       const grad = ctx.createRadialGradient(
         this.centerX,
         this.centerY,
@@ -239,271 +838,35 @@
       this.stats.drawCalls++;
     }
 
-    _drawLoomGuides(ctx, engineState) {
-      const { arenaRadius, innerRingRadius } = Config.world;
-      const segments = engineState.kaleido.segments;
-
-      ctx.save();
-
-      // Radial spoke guidelines
-      ctx.strokeStyle = Config.palette.brassFaint;
-      ctx.lineWidth = 1;
-      for (let i = 0; i < segments; i++) {
-        const angle = (i / segments) * Math.PI * 2 + engineState.kaleido.angle * 0.12;
-        ctx.beginPath();
-        ctx.moveTo(Math.cos(angle) * innerRingRadius, Math.sin(angle) * innerRingRadius);
-        ctx.lineTo(Math.cos(angle) * arenaRadius, Math.sin(angle) * arenaRadius);
-        ctx.stroke();
-      }
-      this.stats.drawCalls++;
-
-      // Outer concentric brass compass rings
-      const rings = [innerRingRadius, arenaRadius * 0.56, arenaRadius * 0.82, arenaRadius];
-      rings.forEach((radius, idx) => {
-        ctx.beginPath();
-        ctx.arc(0, 0, radius, 0, Math.PI * 2);
-        ctx.strokeStyle = idx === rings.length - 1 ? Config.palette.brassSoft : Config.palette.brassFaint;
-        ctx.lineWidth = idx === rings.length - 1 ? 1.5 : 1;
-        ctx.stroke();
-      });
-      this.stats.drawCalls++;
-
-      // Subtle tick marks around the outer loom rim
-      ctx.strokeStyle = "rgba(232, 197, 118, 0.34)";
-      ctx.lineWidth = 1.25;
-      const totalTicks = segments * 6;
-      for (let i = 0; i < totalTicks; i++) {
-        const isMajor = i % 6 === 0;
-        const a = (i / totalTicks) * Math.PI * 2;
-        const r0 = arenaRadius - (isMajor ? 10 : 5);
-        const r1 = arenaRadius + (isMajor ? 6 : 2);
-        ctx.beginPath();
-        ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
-        ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1);
-        ctx.stroke();
-      }
-      this.stats.drawCalls++;
-
-      ctx.restore();
-    }
-
-    _drawAmbientMotes(ctx, engineState) {
-      const motes = engineState.world.motes;
-      ctx.save();
-      for (let i = 0; i < motes.length; i++) {
-        const m = motes[i];
-        const x = Math.cos(m.angle) * m.radius;
-        const y = Math.sin(m.angle) * m.radius;
-        const twinkle = 0.5 + 0.5 * Math.sin(engineState.time * m.twinkleSpeed + m.phase);
-        ctx.globalAlpha = m.alpha * (0.45 + 0.55 * twinkle);
-        ctx.fillStyle = m.color;
-        ctx.beginPath();
-        ctx.arc(x, y, m.size, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-      this.stats.drawCalls++;
-    }
-
-    /**
-     * Procedural kaleidoscope rosette showcasing the symmetry pipeline.
-     */
-    _drawKaleidoRosette(ctx, engineState) {
-      const { segments, mirror, angle, pulse } = engineState.kaleido;
-      const { threads, brass } = Config.palette;
-      const arenaRadius = Config.world.arenaRadius;
-      const activeBoost = engineState.state === GameState.PLAYING ? 1.0 : 0.78;
-      const breathe = 1 + Math.sin(pulse) * 0.04;
-
-      ctx.save();
-      ctx.rotate(angle);
-      ctx.globalAlpha = activeBoost;
-
-      // Sweeping outer silk ribbons
-      this.drawRadialSymmetry(
-        segments,
-        (c, index) => {
-          const colorA = threads[index % threads.length];
-          const colorB = threads[(index + 2) % threads.length];
-          const outer = arenaRadius * 0.86 * breathe;
-          const mid = arenaRadius * 0.52;
-
-          c.beginPath();
-          c.moveTo(52, 0);
-          c.bezierCurveTo(
-            mid * 0.65,
-            24 * breathe,
-            mid * 1.15,
-            58 * breathe,
-            outer * 0.86,
-            22
-          );
-          c.strokeStyle = colorA;
-          c.lineWidth = 2.6;
-          c.lineCap = "round";
-          c.globalAlpha = 0.62 * activeBoost;
-          c.stroke();
-
-          // Secondary inner jewel arc
-          c.beginPath();
-          c.moveTo(64, 4);
-          c.quadraticCurveTo(mid * 0.82, 42 * breathe, mid * 1.18, 12);
-          c.strokeStyle = colorB;
-          c.lineWidth = 1.6;
-          c.globalAlpha = 0.55 * activeBoost;
-          c.stroke();
-
-          // Threaded bead node near outer rim
-          const nodeX = outer * 0.72;
-          const nodeY = 26 * breathe;
-          c.globalAlpha = 0.85 * activeBoost;
-          c.fillStyle = colorB;
-          c.beginPath();
-          c.arc(nodeX, nodeY, 3.6, 0, Math.PI * 2);
-          c.fill();
-
-          c.fillStyle = brass;
-          c.beginPath();
-          c.arc(mid * 0.94, 0, 2.2, 0, Math.PI * 2);
-          c.fill();
-        },
-        mirror
-      );
-
-      ctx.restore();
-      this.stats.drawCalls += segments * (mirror ? 2 : 1);
-    }
-
-    /**
-     * Central tactile bobbin spindle representing the player/loom core.
-     */
-    _drawCenterBobbin(ctx, engineState) {
-      const r = Config.world.bobbinRadius;
-      const spin = -engineState.kaleido.angle * 1.6;
-
-      ctx.save();
-      ctx.rotate(spin);
-
-      // Soft ambient glow halo
-      const halo = ctx.createRadialGradient(0, 0, r * 0.25, 0, 0, r * 1.9);
-      halo.addColorStop(0, "rgba(232, 197, 118, 0.24)");
-      halo.addColorStop(0.55, "rgba(155, 114, 242, 0.08)");
-      halo.addColorStop(1, "rgba(0, 0, 0, 0)");
-      ctx.fillStyle = halo;
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 1.9, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Outer brass flange
-      const flangeGrad = ctx.createLinearGradient(-r, -r, r, r);
-      flangeGrad.addColorStop(0, "#f5dc99");
-      flangeGrad.addColorStop(0.5, "#d8a855");
-      flangeGrad.addColorStop(1, "#9f712f");
-
-      ctx.beginPath();
-      ctx.arc(0, 0, r, 0, Math.PI * 2);
-      ctx.fillStyle = "#1d1633";
-      ctx.fill();
-      ctx.lineWidth = 3.5;
-      ctx.strokeStyle = flangeGrad;
-      ctx.stroke();
-
-      // Wound silk thread segments around the bobbin core
-      const threadColors = Config.palette.threads;
-      const slice = (Math.PI * 2) / threadColors.length;
-      for (let i = 0; i < threadColors.length; i++) {
-        ctx.beginPath();
-        ctx.arc(0, 0, r * 0.68, i * slice + 0.08, (i + 1) * slice - 0.08);
-        ctx.strokeStyle = threadColors[i];
-        ctx.lineWidth = 7.5;
-        ctx.lineCap = "round";
-        ctx.stroke();
-      }
-
-      // Inner brass spindle spokes
-      ctx.strokeStyle = "rgba(247, 241, 227, 0.45)";
-      ctx.lineWidth = 1.4;
-      for (let i = 0; i < 4; i++) {
-        const a = (i / 4) * Math.PI * 2;
-        ctx.beginPath();
-        ctx.moveTo(Math.cos(a) * 10, Math.sin(a) * 10);
-        ctx.lineTo(Math.cos(a) * (r - 5), Math.sin(a) * (r - 5));
-        ctx.stroke();
-      }
-
-      // Center axle pin
-      ctx.beginPath();
-      ctx.arc(0, 0, 10, 0, Math.PI * 2);
-      ctx.fillStyle = flangeGrad;
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
-      ctx.fillStyle = "#151126";
-      ctx.fill();
-
-      ctx.restore();
-      this.stats.drawCalls++;
-    }
-
-    /**
-     * Subtle cursor preview rendered inside the arena during PLAYING state.
-     */
-    _drawPointerReticle(ctx, pointer, time) {
-      const dist = Math.hypot(pointer.worldX, pointer.worldY);
-      const clamped = Math.min(dist, Config.world.arenaRadius);
-      const angle = Math.atan2(pointer.worldY, pointer.worldX);
-      const px = Math.cos(angle) * clamped;
-      const py = Math.sin(angle) * clamped;
-      const ringRadius = 11 + Math.sin(time * 5) * 1.5;
-
-      ctx.save();
-      ctx.strokeStyle = "rgba(232, 197, 118, 0.25)";
-      ctx.lineWidth = 1;
-      ctx.setLineDash([4, 6]);
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(px, py);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      ctx.strokeStyle = Config.palette.brass;
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(px, py, ringRadius, 0, Math.PI * 2);
-      ctx.stroke();
-
-      ctx.fillStyle = Config.palette.ivory;
-      ctx.beginPath();
-      ctx.arc(px, py, 2.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-      this.stats.drawCalls++;
-    }
-
     _drawDebugOverlay(ctx, engineState) {
       const padding = 14;
+      const rw = engineState.world.roseWindow;
+      const summary = rw ? rw.getSummary() : { total: 0, source: 0, target: 0, axes: 0 };
+      const hovered = rw && engineState.ui.hoveredPaneId
+        ? rw.getPaneById(engineState.ui.hoveredPaneId)
+        : null;
+
       const lines = [
         `STATE   : ${engineState.state}`,
         `FPS     : ${engineState.metrics.fps.toFixed(1)}`,
-        `DT (ms) : ${(engineState.metrics.frameDt * 1000).toFixed(2)}`,
         `RENDER  : ${this.stats.lastRenderMs.toFixed(2)} ms`,
         `CANVAS  : ${this.canvas.width}x${this.canvas.height} (DPR ${this.dpr})`,
-        `VIEW    : ${this.width}x${this.height} (scale ${this.scale.toFixed(2)})`,
+        `PANES   : ${summary.total} (SRC ${summary.source} / SLOT ${summary.target})`,
+        `AXES    : ${summary.axes} (${engineState.ui.showAxes ? "ON" : "OFF"})`,
+        `HOVER   : ${hovered ? `${hovered.id} [${hovered.role}]` : "none"}`,
         `POINTER : ${engineState.input.pointer.worldX.toFixed(0)}, ${engineState.input.pointer.worldY.toFixed(0)}`,
         `DRAWS   : ${this.stats.drawCalls}`,
-        `LAYERS  : ${this.customLayers.length} custom`,
       ];
 
       ctx.save();
       ctx.font = '12px "Cascadia Code", "Consolas", monospace';
       const lineHeight = 17;
-      const boxW = 248;
+      const boxW = 284;
       const boxH = lines.length * lineHeight + padding * 2 - 4;
       const x = 16;
       const y = this.height - boxH - 16;
 
-      ctx.fillStyle = "rgba(12, 9, 24, 0.82)";
+      ctx.fillStyle = "rgba(12, 9, 24, 0.86)";
       ctx.strokeStyle = "rgba(78, 205, 196, 0.48)";
       ctx.lineWidth = 1;
       ctx.beginPath();

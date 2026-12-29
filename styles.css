@@ -175,6 +175,47 @@ body {
   color: var(--accent-teal);
 }
 
+/* Bottom puzzle-area inspector */
+.zone-bar {
+  position: absolute;
+  inset: auto 0 14px 0;
+  display: flex;
+  justify-content: center;
+  padding: 0 16px;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.zone-bar[hidden] {
+  display: none;
+}
+
+.zone-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(92vw, 580px);
+  padding: 7px 16px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-glass-strong);
+  border: 1px solid var(--border-brass);
+  color: var(--ink-ivory);
+  font-size: 0.78rem;
+  letter-spacing: 0.02em;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
+}
+
+.zone-dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--accent-teal);
+  box-shadow: 0 0 8px rgba(78, 205, 196, 0.85);
+}
+
 /* Overlays */
 .overlay {
   position: absolute;

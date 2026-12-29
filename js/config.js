@@ -1,6 +1,7 @@
 /**
- * Kaleido Bobbin — Configuration & Constants (Phase 1)
- * Defines logical coordinate space, timing, palette, symmetry defaults, and states.
+ * Kaleido Bobbin — Configuration & Constants (Phase 2)
+ * Defines logical coordinate space, timing, palette, symmetry defaults,
+ * stained-glass jewel colors, and rose window ring geometry.
  */
 (function (global) {
   "use strict";
@@ -17,15 +18,32 @@
 
   KB.Config = Object.freeze({
     title: "Kaleido Bobbin",
-    version: "0.1.0-phase1",
+    version: "0.2.0-phase2",
 
     // Logical reference arena (centered at world origin 0, 0)
     world: Object.freeze({
       width: 960,
       height: 720,
-      arenaRadius: 280,
-      innerRingRadius: 92,
-      bobbinRadius: 48,
+      arenaRadius: 296,
+      innerRingRadius: 62,
+      bobbinRadius: 46,
+    }),
+
+    // Architectural ring radii for the stained-glass rose window
+    roseWindow: Object.freeze({
+      oculusRadius: 56,
+      innerInner: 64,
+      innerOuter: 112,
+      lancetInner: 120,
+      lancetOuter: 196,
+      crownInner: 204,
+      crownOuter: 262,
+      frameInner: 266,
+      frameOuter: 296,
+      leadWidth: 4.2,
+      fineLeadWidth: 2.4,
+      // Primary horizontal + vertical mirror plane (sectors 0..3 = source, 4..7 = target)
+      sourceSectorCount: 4,
     }),
 
     // Fixed-timestep simulation parameters
@@ -46,31 +64,101 @@
     kaleido: Object.freeze({
       segments: 8,
       mirror: true,
-      baseRotationSpeed: 0.22,
-      playingRotationSpeed: 0.42,
-      ambientMoteCount: 36,
+      baseRotationSpeed: 0.06,
+      playingRotationSpeed: 0.0,
+      ambientMoteCount: 42,
+      showAxesByDefault: true,
+      showPuzzleGuidesByDefault: true,
     }),
 
-    // Atelier silk & brass color palette
+    // Backlit cathedral stained-glass jewel tones
+    stainedGlass: Object.freeze([
+      Object.freeze({
+        id: "ruby",
+        name: "Ruby Rose",
+        core: "#ff8c82",
+        mid: "#df3f57",
+        deep: "#6e132c",
+        glow: "rgba(239, 71, 95, 0.55)",
+      }),
+      Object.freeze({
+        id: "amber",
+        name: "Amber Gold",
+        core: "#ffe694",
+        mid: "#e5a031",
+        deep: "#7a440c",
+        glow: "rgba(243, 190, 72, 0.55)",
+      }),
+      Object.freeze({
+        id: "emerald",
+        name: "Peacock Teal",
+        core: "#8ef4ea",
+        mid: "#1da9a0",
+        deep: "#0a454d",
+        glow: "rgba(56, 204, 193, 0.52)",
+      }),
+      Object.freeze({
+        id: "sapphire",
+        name: "Cobalt Sapphire",
+        core: "#9ec8ff",
+        mid: "#3068d4",
+        deep: "#11225e",
+        glow: "rgba(74, 134, 245, 0.52)",
+      }),
+      Object.freeze({
+        id: "amethyst",
+        name: "Amethyst Plum",
+        core: "#dfc1ff",
+        mid: "#874fd9",
+        deep: "#341463",
+        glow: "rgba(155, 114, 242, 0.52)",
+      }),
+      Object.freeze({
+        id: "rosewood",
+        name: "Rosewood Quartz",
+        core: "#ffb8d2",
+        mid: "#d6528f",
+        deep: "#5e153c",
+        glow: "rgba(235, 108, 166, 0.5)",
+      }),
+    ]),
+
+    // Atelier stone, lead & brass color palette
     palette: Object.freeze({
-      bgCenter: "#221a3b",
-      bgMid: "#161128",
-      bgEdge: "#0d0a18",
-      vignette: "rgba(6, 4, 12, 0.55)",
+      bgCenter: "#231a3d",
+      bgMid: "#141024",
+      bgEdge: "#090713",
+      vignette: "rgba(4, 3, 10, 0.62)",
+
+      stoneLight: "#3b3252",
+      stoneMid: "#241e38",
+      stoneDark: "#120e21",
+      leadCame: "#0e0a1a",
+      leadHighlight: "rgba(255, 245, 220, 0.2)",
 
       brass: "#e8c576",
-      brassSoft: "rgba(232, 197, 118, 0.26)",
-      brassFaint: "rgba(232, 197, 118, 0.1)",
+      brassBright: "#f9e3a8",
+      brassDeep: "#8e6426",
+      brassSoft: "rgba(232, 197, 118, 0.34)",
+      brassFaint: "rgba(232, 197, 118, 0.14)",
+
+      axisPrimary: "rgba(249, 227, 168, 0.88)",
+      axisSecondary: "rgba(158, 200, 255, 0.38)",
+      puzzleSlotBase: "rgba(218, 212, 236, 0.08)",
+      puzzleSlotStroke: "rgba(232, 197, 118, 0.42)",
+      puzzleTargetPulse: "rgba(142, 244, 234, 0.82)",
+
       ivory: "#f7f1e3",
       muted: "#bfb6d4",
 
+      // Kept for bobbin thread wraps and ambient motes
       threads: Object.freeze([
-        "#ef6f6c", // vermilion coral
-        "#f3c669", // marigold gold
-        "#4ecdc4", // peacock teal
-        "#9b72f2", // amethyst plum
-        "#6ba3ff", // cobalt silk
-        "#f78fb3", // rosewood pink
+        "#ef6f6c",
+        "#f3c669",
+        "#4ecdc4",
+        "#9b72f2",
+        "#6ba3ff",
+        "#f78fb3",
       ]),
     }),
   });
