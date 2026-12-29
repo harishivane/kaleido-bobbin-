@@ -139,6 +139,16 @@
       streakCount: 28,
     }),
 
+    // Spool energy system (Phase 9)
+    spoolEnergy: Object.freeze({
+      max: 100,
+      placeCost: 6,
+      rotateCost: 2,
+      moveCostPerSec: 10,
+      colorCost: 1,
+      lowThreshold: 25,
+    }),
+
     // Backlit cathedral stained-glass jewel tones
     stainedGlass: Object.freeze([
       Object.freeze({

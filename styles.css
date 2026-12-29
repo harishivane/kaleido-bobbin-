@@ -125,6 +125,44 @@ body {
   align-items: center;
 }
 
+.hud-energy {
+  align-items: center;
+  gap: 8px;
+}
+
+.energy-track {
+  width: 64px;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+  border: 1px solid rgba(232, 197, 118, 0.25);
+}
+
+.energy-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #4ecdc4, #e8c576);
+  transition: width 120ms ease, background 180ms ease;
+}
+
+.hud-energy[data-state="low"] .energy-fill {
+  background: linear-gradient(90deg, #f3c669, #e5a031);
+}
+
+.hud-energy[data-state="exhausted"] {
+  border-color: rgba(239, 111, 108, 0.72);
+}
+
+.hud-energy[data-state="exhausted"] .energy-fill {
+  background: #ef6f6c;
+}
+
+.hud-energy[data-state="exhausted"] .hud-value {
+  color: #ef6f6c;
+}
+
 .state-dot {
   width: 8px;
   height: 8px;

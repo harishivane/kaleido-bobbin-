@@ -32,6 +32,9 @@
     const hudLevel = document.getElementById("hud-level");
     const hudState = document.getElementById("hud-state");
     const stateDot = document.getElementById("state-dot");
+    const hudEnergyPill = document.getElementById("hud-energy-pill");
+    const hudEnergyFill = document.getElementById("hud-energy-fill");
+    const hudEnergyText = document.getElementById("hud-energy-text");
 
     const zonesPanel = document.getElementById("puzzle-areas-panel");
     const zonesList = document.getElementById("zones-list");
@@ -228,6 +231,12 @@
       if (btnWind && ui.windSummary) {
         btnWind.setAttribute("aria-pressed", String(ui.windSummary.enabled));
       }
+      if (hudEnergyPill && ui.energySummary) {
+        const es = ui.energySummary;
+        hudEnergyFill.style.width = `${es.percent}%`;
+        hudEnergyText.textContent = es.exhausted ? "EMPTY" : `${es.percent}%`;
+        hudEnergyPill.dataset.state = es.exhausted ? "exhausted" : es.low ? "low" : "ok";
+      }
       btnDebug.setAttribute("aria-pressed", String(ui.showDebug));
       syncOverlays();
 
@@ -271,10 +280,15 @@
         });
       }
 
-      // Bottom inspector status pill (prioritizes validation feedback!)
+      // Bottom inspector status pill (prioritizes exhausted energy & validation feedback!)
       const rw = engine.world.roseWindow;
       const bSum = ui.bobbinSummary;
-      if (bSum && bSum.selectedBobbinId) {
+      const eSum = ui.energySummary;
+      if (eSum && eSum.exhausted && eSum.blockedReason) {
+        zoneDot.style.background = "#ef6f6c";
+        zoneDot.style.boxShadow = "0 0 8px rgba(239, 111, 108, 0.9)";
+        zoneText.textContent = eSum.blockedReason;
+      } else if (bSum && bSum.selectedBobbinId) {
         const sStat = ui.selectedStatus;
         const badgeColor =
           sStat && sStat.status === "matched"

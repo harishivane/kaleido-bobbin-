@@ -30,6 +30,13 @@
             <span class="hud-label">Spool</span>
             <span class="hud-value" id="hud-level">1</span>
           </div>
+          <div class="hud-pill hud-energy" id="hud-energy-pill" title="Spool Energy">
+            <span class="hud-label">Energy</span>
+            <span class="energy-track" aria-hidden="true">
+              <span class="energy-fill" id="hud-energy-fill" style="width: 100%"></span>
+            </span>
+            <span class="hud-value" id="hud-energy-text">100%</span>
+          </div>
         </div>
 
         <div class="hud-group hud-right">
@@ -392,6 +399,7 @@
   <script src="js/bobbins.js" defer></script>
   <script src="js/validator.js" defer></script>
   <script src="js/wind.js" defer></script>
+  <script src="js/energy.js" defer></script>
   <script src="js/renderer.js" defer></script>
   <script src="js/game.js" defer></script>
   <script src="js/main.js" defer></script>

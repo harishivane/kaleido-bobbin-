@@ -73,6 +73,7 @@
         bobbinSystem: KB.BobbinSystem ? new KB.BobbinSystem() : null,
         validator: KB.SymmetryValidator ? new KB.SymmetryValidator() : null,
         wind: KB.WindSystem ? new KB.WindSystem() : null,
+        energy: KB.SpoolEnergySystem ? new KB.SpoolEnergySystem() : null,
         motes: this._createAmbientMotes(Config.kaleido.ambientMoteCount),
         entities: [],
         threads: [],
@@ -182,6 +183,9 @@
       if (this.world.wind) {
         this.world.wind.reset();
       }
+      if (this.world.energy) {
+        this.world.energy.reset();
+      }
       this._runValidation(false);
       this._emitHud();
       this._emitUi();
@@ -219,6 +223,10 @@
 
     rotateActiveBobbin(steps = 1, fine = false) {
       if (!this.world.bobbinSystem) return;
+      if (this.world.energy && !this.world.energy.consume(Config.spoolEnergy.rotateCost, "rotate")) {
+        this._emitUi();
+        return;
+      }
       this.world.bobbinSystem.rotateActive(steps, fine);
       this._runValidation(true);
       this._updateHoverPane();
@@ -229,6 +237,11 @@
       const bs = this.world.bobbinSystem;
       const rw = this.world.roseWindow;
       if (!bs || !rw) return;
+
+      if (this.world.energy && !this.world.energy.consume(Config.spoolEnergy.placeCost, "place")) {
+        this._emitUi();
+        return;
+      }
 
       // If a placed bobbin is selected, snap it cleanly to the nearest pane (or deselect)
       if (bs.selectedBobbinId) {
@@ -267,6 +280,10 @@
 
     cycleBobbinColor(delta = 1) {
       if (!this.world.bobbinSystem) return;
+      if (this.world.energy && !this.world.energy.consume(Config.spoolEnergy.colorCost, "recolor")) {
+        this._emitUi();
+        return;
+      }
       this.world.bobbinSystem.cycleColor(delta);
       this._runValidation(true);
       this._emitUi();
@@ -431,21 +448,31 @@
           if (this.input.keys.has("arrowdown") || this.input.keys.has("s")) moveY += 1;
 
           if (moveX !== 0 || moveY !== 0) {
-            const len = Math.hypot(moveX, moveY);
-            const speed =
-              Config.bobbinSystem.moveSpeed *
-              (this.input.keys.has("shift") ? Config.bobbinSystem.fineMoveMultiplier : 1);
-            bs.moveBy((moveX / len) * speed * dt, (moveY / len) * speed * dt, this.world.roseWindow);
+            const canMove =
+              !this.world.energy ||
+              this.world.energy.consumeContinuous(Config.spoolEnergy.moveCostPerSec, dt, "move");
+            if (canMove) {
+              const len = Math.hypot(moveX, moveY);
+              const speed =
+                Config.bobbinSystem.moveSpeed *
+                (this.input.keys.has("shift") ? Config.bobbinSystem.fineMoveMultiplier : 1);
+              bs.moveBy((moveX / len) * speed * dt, (moveY / len) * speed * dt, this.world.roseWindow);
 
-            const hitPane = this.world.roseWindow
-              ? this.world.roseWindow.hitTest(this.renderer.ctx, bs.cursorPos.x, bs.cursorPos.y)
-              : null;
-            this.ui.hoveredPaneId = hitPane ? hitPane.id : null;
-            bs.updateAlignment(bs.cursorPos.x, bs.cursorPos.y, this.world.roseWindow, hitPane);
-            if (bs.selectedBobbinId) {
-              this._runValidation(false);
+              const hitPane = this.world.roseWindow
+                ? this.world.roseWindow.hitTest(this.renderer.ctx, bs.cursorPos.x, bs.cursorPos.y)
+                : null;
+              this.ui.hoveredPaneId = hitPane ? hitPane.id : null;
+              bs.updateAlignment(bs.cursorPos.x, bs.cursorPos.y, this.world.roseWindow, hitPane);
+              if (bs.selectedBobbinId) {
+                this._runValidation(false);
+              }
             }
+            this._emitUi();
           }
+        }
+
+        if (this.world.energy) {
+          this.world.energy.update(dt);
         }
 
         bs.update(dt);
@@ -527,6 +554,7 @@
           activeSlotStatus,
           sessionElapsed: this.sessionElapsed,
           windSummary: this.world.wind ? this.world.wind.getSummary() : null,
+          energySummary: this.world.energy ? this.world.energy.getSummary() : null,
         })
       );
     }
@@ -769,6 +797,11 @@
 
       // Left-click on a placed bobbin selects & starts dragging it
       if (hitBobbin && bs) {
+        if (this.world.energy && this.world.energy.exhausted) {
+          this.world.energy.consume(1, "drag");
+          this._emitUi();
+          return;
+        }
         bs.beginDrag(hitBobbin.id, wx, wy);
         this.ui.selectedPaneId = hitBobbin.placedPaneId || (hitPane ? hitPane.id : null);
         this._emitUi();
@@ -778,6 +811,10 @@
       // Left-click on empty pane places active shared bobbin (and mirrored twin)
       this.ui.selectedPaneId = hitPane ? hitPane.id : null;
       if (hitPane && bs) {
+        if (this.world.energy && !this.world.energy.consume(Config.spoolEnergy.placeCost, "place")) {
+          this._emitUi();
+          return;
+        }
         bs.selectBobbin(null);
         bs.placeOnPane(hitPane, this.world.roseWindow);
         this._runValidation(true);
