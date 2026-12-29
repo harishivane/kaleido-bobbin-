@@ -53,6 +53,8 @@
         hoveredPaneId: null,
         selectedPaneId: null,
         validationPulse: 0,
+        outcome: null, // "victory" | "failure" | null
+        failureMessage: "",
       };
       this.sessionElapsed = 0;
 
@@ -151,6 +153,11 @@
       this.setState(GameState.PLAYING);
     }
 
+    restartLevel() {
+      this.reset();
+      this.setState(GameState.PLAYING);
+    }
+
     nextLevel() {
       if (this.world.levels && this.world.levels.advanceLevel()) {
         this.reset();
@@ -184,6 +191,8 @@
       this.ui.hoveredPaneId = null;
       this.ui.selectedPaneId = null;
       this.ui.validationPulse = 0;
+      this.ui.outcome = null;
+      this.ui.failureMessage = "";
       this.sessionElapsed = 0;
       this.world.entities.length = 0;
       this.world.threads.length = 0;
@@ -243,6 +252,18 @@
       }
       if (allowComplete && report.complete && this.state === GameState.PLAYING) {
         this.ui.validationPulse = 1.0;
+        this.ui.outcome = "victory";
+        this.ui.failureMessage = "";
+        this.setState(GameState.GAME_OVER);
+      } else if (
+        allowComplete &&
+        this.world.energy &&
+        this.world.energy.exhausted &&
+        !report.complete &&
+        this.state === GameState.PLAYING
+      ) {
+        this.ui.outcome = "failure";
+        this.ui.failureMessage = "Spool energy exhausted before symmetry was restored.";
         this.setState(GameState.GAME_OVER);
       }
       return report;

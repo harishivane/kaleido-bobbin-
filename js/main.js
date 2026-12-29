@@ -22,11 +22,14 @@
     const valMismatch = document.getElementById("val-mismatch");
     const btnCheckSymmetry = document.getElementById("btn-check-symmetry");
 
+    const victoryEyebrow = document.getElementById("victory-eyebrow");
     const victoryTitle = document.getElementById("victory-title");
+    const failureMessage = document.getElementById("failure-message");
     const victoryScore = document.getElementById("victory-score");
     const victoryMatched = document.getElementById("victory-matched");
     const victoryTime = document.getElementById("victory-time");
     const btnNextLevel = document.getElementById("btn-next-level");
+    const btnInstantRestart = document.getElementById("btn-instant-restart");
     const btnPlayAgain = document.getElementById("btn-play-again");
     const btnVictoryTitle = document.getElementById("btn-victory-title");
 
@@ -221,15 +224,29 @@
       btnPauseIcon.innerHTML = state === GameState.PAUSED ? "&#9654;" : "&#10074;&#10074;";
       if (state === GameState.GAME_OVER && engine.world.validator) {
         const vr = engine.world.validator.lastReport;
-        const hasNext = engine.world.levels ? engine.world.levels.hasNextLevel() : false;
+        const isFailure = engine.ui.outcome === "failure";
+        const hasNext = !isFailure && engine.world.levels ? engine.world.levels.hasNextLevel() : false;
         const lvl = engine.world.levels ? engine.world.levels.getCurrentLevel() : null;
+
+        if (victoryEyebrow) {
+          victoryEyebrow.textContent = isFailure ? "Spool Exhausted" : "Rose Window Restored";
+        }
         if (victoryTitle) {
-          victoryTitle.textContent = hasNext
-            ? `Spool ${lvl ? lvl.number : 1} Complete`
-            : "Symmetry Complete";
+          victoryTitle.textContent = isFailure
+            ? "Pattern Incomplete"
+            : hasNext
+              ? `Spool ${lvl ? lvl.number : 1} Complete`
+              : "Symmetry Complete";
+        }
+        if (failureMessage) {
+          failureMessage.hidden = !isFailure;
+          failureMessage.textContent = engine.ui.failureMessage || "";
         }
         if (btnNextLevel) {
           btnNextLevel.hidden = !hasNext;
+        }
+        if (btnInstantRestart) {
+          btnInstantRestart.hidden = false;
         }
         victoryScore.textContent = String(vr.score);
         victoryMatched.textContent = `${vr.matchedCount}/${vr.totalTargets}`;
@@ -388,6 +405,7 @@
     btnTogglePins.addEventListener("click", () => engine.toggleConnectionPoints());
     btnCheckSymmetry.addEventListener("click", () => engine.triggerValidationPulse());
     if (btnNextLevel) btnNextLevel.addEventListener("click", () => engine.nextLevel());
+    if (btnInstantRestart) btnInstantRestart.addEventListener("click", () => engine.restartLevel());
     btnPlayAgain.addEventListener("click", () => engine.startGame());
     btnVictoryTitle.addEventListener("click", () => engine.returnToTitle());
 

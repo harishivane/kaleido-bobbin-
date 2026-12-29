@@ -343,11 +343,12 @@
         </div>
       </section>
 
-      <!-- Victory / Symmetry Complete overlay (Phase 6) -->
+      <!-- Victory / Level Complete / Failure overlay (Phase 6/18) -->
       <section class="overlay overlay-dim" id="overlay-victory" role="dialog" aria-modal="true" aria-labelledby="victory-title" hidden>
         <div class="overlay-card victory-card">
-          <p class="eyebrow">Rose Window Restored</p>
+          <p class="eyebrow" id="victory-eyebrow">Rose Window Restored</p>
           <h2 id="victory-title" class="game-title victory-title">Symmetry Complete</h2>
+          <p class="subtitle" id="failure-message" hidden></p>
           <div class="title-divider" aria-hidden="true">
             <span></span>
             <i>&#10022;</i>
@@ -369,6 +370,7 @@
           </div>
           <div class="overlay-actions">
             <button type="button" class="primary-btn btn-lg" id="btn-next-level">Next Level</button>
+            <button type="button" class="primary-btn btn-lg" id="btn-instant-restart">Restart Level</button>
             <button type="button" class="secondary-btn btn-lg" id="btn-play-again">Play Again</button>
             <button type="button" class="secondary-btn btn-lg" id="btn-victory-title">Title</button>
           </div>
