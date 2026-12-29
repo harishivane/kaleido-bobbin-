@@ -199,11 +199,12 @@
             this._drawPaneConnectionSockets(ctx, roseWindow, engineState);
           }
           this._drawPlacedBobbins(ctx, roseWindow, bobbinSystem, engineState.time);
-          if (
+          const showPreview =
             engineState.state === GameState.PLAYING &&
             !engineState.ui.showInstructions &&
-            engineState.input.pointer.inside
-          ) {
+            !bobbinSystem.selectedBobbinId &&
+            (engineState.input.pointer.inside || bobbinSystem.controlMode === "keyboard");
+          if (showPreview) {
             this._drawActiveBobbinPreview(ctx, roseWindow, bobbinSystem, engineState);
           }
         }
@@ -215,7 +216,9 @@
       this._invokeCustomLayers("entities", ctx, engineState);
       this._drawCenterBobbin(ctx, engineState);
 
-      if (engineState.state === GameState.PLAYING && engineState.input.pointer.inside) {
+      const bs = engineState.world.bobbinSystem;
+      const hoveringPlaced = bs && (bs.hoveredBobbinId || bs.draggingBobbinId);
+      if (engineState.state === GameState.PLAYING && engineState.input.pointer.inside && !hoveringPlaced) {
         this._drawPointerReticle(ctx, engineState.input.pointer, engineState.time);
       }
 
@@ -794,19 +797,23 @@
       const alpha = opts.alpha !== undefined ? opts.alpha : 1;
       const isGhost = Boolean(opts.ghost);
       const isMirror = Boolean(opts.isMirror);
+      const isDragged = Boolean(opts.dragged);
       const showPins = opts.showPins !== false;
+      const scale = isDragged ? 1.09 : 1;
       const color = roseWindow.getColorSpec(bobbin.colorId);
       const r = bobbin.radius;
 
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.translate(x, y);
+      if (scale !== 1) ctx.scale(scale, scale);
       ctx.rotate(rotation);
 
-      // Soft backlit aura behind placed/active bobbins
+      // Soft backlit aura behind placed/active bobbins (elevated shadow while dragged)
       if (!isGhost) {
-        ctx.shadowColor = color.glow;
-        ctx.shadowBlur = 10;
+        ctx.shadowColor = isDragged ? "rgba(0, 0, 0, 0.72)" : color.glow;
+        ctx.shadowBlur = isDragged ? 18 : 10;
+        if (isDragged) ctx.shadowOffsetY = 6;
       }
 
       // Build reusable shape path
@@ -917,15 +924,55 @@
       ctx.restore();
 
       for (let i = 0; i < list.length; i++) {
-        this._drawBobbinShape(
-          ctx,
-          list[i],
-          roseWindow,
-          list[i].x,
-          list[i].y,
-          list[i].rotation,
-          { alpha: 0.94, ghost: false, showPins: bobbinSystem.showConnectionPoints }
-        );
+        const b = list[i];
+        const isSelected = bobbinSystem.selectedBobbinId === b.id;
+        const isDragged = bobbinSystem.draggingBobbinId === b.id;
+        const isHovered = bobbinSystem.hoveredBobbinId === b.id;
+        const isTwinOfSelected =
+          bobbinSystem.selectedBobbinId &&
+          b.pairedBobbinId === bobbinSystem.selectedBobbinId;
+
+        // Selection halo & cardinal move ticks for active movable bobbin
+        if (isSelected || isTwinOfSelected) {
+          const haloR = b.radius + 9 + Math.sin(time * 4.5) * 1.6;
+          ctx.save();
+          ctx.strokeStyle = isSelected ? "#f9e3a8" : "#8ef4ea";
+          ctx.lineWidth = isSelected ? 2 : 1.5;
+          ctx.setLineDash(isSelected ? [6, 4] : [4, 5]);
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, haloR, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          if (isSelected) {
+            // Subtle directional motion chevrons indicating WASD / Arrow movement
+            ctx.fillStyle = "#f9e3a8";
+            for (let d = 0; d < 4; d++) {
+              const a = (d * Math.PI) / 2;
+              const tx = b.x + Math.cos(a) * (haloR + 5);
+              const ty = b.y + Math.sin(a) * (haloR + 5);
+              ctx.beginPath();
+              ctx.arc(tx, ty, 1.9, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+          ctx.restore();
+        } else if (isHovered) {
+          ctx.save();
+          ctx.strokeStyle = "rgba(249, 227, 168, 0.55)";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, b.radius + 6, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        this._drawBobbinShape(ctx, b, roseWindow, b.x, b.y, b.rotation, {
+          alpha: isDragged ? 0.98 : 0.94,
+          ghost: false,
+          dragged: isDragged,
+          showPins: bobbinSystem.showConnectionPoints,
+        });
       }
       this.stats.drawCalls += list.length;
     }
@@ -940,9 +987,11 @@
       const tpl = bobbinSystem.getActiveTemplate();
       const showPins = bobbinSystem.showConnectionPoints;
 
-      // Only show ghost if pointer is inside or near the rose window frame
-      const dist = Math.hypot(engineState.input.pointer.worldX, engineState.input.pointer.worldY);
-      if (dist > Config.roseWindow.frameOuter + 28) return;
+      // Show ghost when keyboard-piloting anywhere, or when mouse pointer is near the rose window
+      if (bobbinSystem.controlMode === "mouse") {
+        const dist = Math.hypot(engineState.input.pointer.worldX, engineState.input.pointer.worldY);
+        if (dist > Config.roseWindow.frameOuter + 28) return;
+      }
 
       // Draw silk alignment tether lines for matched connection points
       if (showPins && align.matches.length > 0) {
@@ -1142,10 +1191,10 @@
         `STATE   : ${engineState.state}`,
         `FPS     : ${engineState.metrics.fps.toFixed(1)}`,
         `RENDER  : ${this.stats.lastRenderMs.toFixed(2)} ms`,
-        `PANES   : ${summary.total} (SRC ${summary.source} / SLOT ${summary.target})`,
-        `BOBBIN  : ${bSummary.activeShapeId} @ ${bSummary.activeAngleDeg}°`,
+        `BOBBIN  : ${bSummary.activeShapeId} @ ${bSummary.activeAngleDeg}° (${bSummary.controlMode})`,
+        `POS     : ${bSummary.posX}, ${bSummary.posY}`,
         `PLACED  : ${bSummary.placedCount} | LINKS: ${bSummary.activeMatches}`,
-        `AXES    : ${summary.axes} (${engineState.ui.showAxes ? "ON" : "OFF"})`,
+        `SELECTED: ${bSummary.selectedBobbinId || "none"}`,
         `HOVER   : ${hovered ? `${hovered.id} [${hovered.role}]` : "none"}`,
         `DRAWS   : ${this.stats.drawCalls}`,
       ];

@@ -92,6 +92,11 @@
       this._boundPointerLeave = this._handlePointerLeave.bind(this);
       this._boundWheel = this._handleWheel.bind(this);
       this._boundContextMenu = this._handleContextMenu.bind(this);
+      this._boundDoubleClick = this._handleDoubleClick.bind(this);
+      this._boundBlur = this._handleBlur.bind(this);
+      this._lastCanvasCursor = "crosshair";
+      this._didDragMove = false;
+      this._pointerDownPos = { x: 0, y: 0 };
     }
 
     init() {
@@ -178,10 +183,47 @@
       this._emitUi();
     }
 
-    rotateActiveBobbin(steps = 1) {
+    rotateActiveBobbin(steps = 1, fine = false) {
       if (!this.world.bobbinSystem) return;
-      this.world.bobbinSystem.rotateActive(steps);
+      this.world.bobbinSystem.rotateActive(steps, fine);
       this._updateHoverPane();
+      this._emitUi();
+    }
+
+    placeActiveAtCursor() {
+      const bs = this.world.bobbinSystem;
+      const rw = this.world.roseWindow;
+      if (!bs || !rw) return;
+
+      // If a placed bobbin is selected, snap it cleanly to the nearest pane (or deselect)
+      if (bs.selectedBobbinId) {
+        bs.beginDrag(bs.selectedBobbinId, bs.cursorPos.x, bs.cursorPos.y);
+        bs.endDrag(rw);
+        bs.selectBobbin(null);
+        this._emitUi();
+        return;
+      }
+
+      const hovered = rw.hitTest(this.renderer.ctx, bs.cursorPos.x, bs.cursorPos.y);
+      if (hovered) {
+        bs.placeOnPane(hovered, rw);
+      } else {
+        bs.placeAtPosition(bs.cursorPos.x, bs.cursorPos.y, rw);
+      }
+      this._emitUi();
+    }
+
+    removeSelectedBobbin() {
+      const bs = this.world.bobbinSystem;
+      if (!bs || !bs.selectedBobbinId) return;
+      bs.removeBobbin(bs.selectedBobbinId, this.world.roseWindow);
+      this._emitUi();
+    }
+
+    cyclePlacedSelection(delta = 1) {
+      const bs = this.world.bobbinSystem;
+      if (!bs) return;
+      bs.cycleSelection(delta);
       this._emitUi();
     }
 
@@ -317,18 +359,44 @@
       }
 
       if (this.world.bobbinSystem) {
-        this.world.bobbinSystem.update(dt);
-        if (this.state === GameState.PLAYING && this.input.pointer.inside) {
+        const bs = this.world.bobbinSystem;
+
+        // Smooth keyboard bobbin movement (WASD + Arrow keys; Shift for precision)
+        if (this.state === GameState.PLAYING && !this.ui.showInstructions) {
+          let moveX = 0;
+          let moveY = 0;
+          if (this.input.keys.has("arrowleft") || this.input.keys.has("a")) moveX -= 1;
+          if (this.input.keys.has("arrowright") || this.input.keys.has("d")) moveX += 1;
+          if (this.input.keys.has("arrowup") || this.input.keys.has("w")) moveY -= 1;
+          if (this.input.keys.has("arrowdown") || this.input.keys.has("s")) moveY += 1;
+
+          if (moveX !== 0 || moveY !== 0) {
+            const len = Math.hypot(moveX, moveY);
+            const speed =
+              Config.bobbinSystem.moveSpeed *
+              (this.input.keys.has("shift") ? Config.bobbinSystem.fineMoveMultiplier : 1);
+            bs.moveBy((moveX / len) * speed * dt, (moveY / len) * speed * dt, this.world.roseWindow);
+
+            const hitPane = this.world.roseWindow
+              ? this.world.roseWindow.hitTest(this.renderer.ctx, bs.cursorPos.x, bs.cursorPos.y)
+              : null;
+            this.ui.hoveredPaneId = hitPane ? hitPane.id : null;
+            bs.updateAlignment(bs.cursorPos.x, bs.cursorPos.y, this.world.roseWindow, hitPane);
+          }
+        }
+
+        bs.update(dt);
+
+        if (this.state === GameState.PLAYING && (this.input.pointer.inside || bs.controlMode === "keyboard")) {
+          const px = bs.controlMode === "keyboard" ? bs.cursorPos.x : this.input.pointer.worldX;
+          const py = bs.controlMode === "keyboard" ? bs.cursorPos.y : this.input.pointer.worldY;
           const hovered = this.world.roseWindow && this.ui.hoveredPaneId
             ? this.world.roseWindow.getPaneById(this.ui.hoveredPaneId)
             : null;
-          this.world.bobbinSystem.updateAlignment(
-            this.input.pointer.worldX,
-            this.input.pointer.worldY,
-            this.world.roseWindow,
-            hovered
-          );
+          bs.updateAlignment(px, py, this.world.roseWindow, hovered);
         }
+
+        this._syncCanvasCursor();
       }
 
       this.listeners.update.forEach((cb) => cb(dt, this));
@@ -381,6 +449,22 @@
       );
     }
 
+    _syncCanvasCursor() {
+      const bs = this.world.bobbinSystem;
+      let cursor = "crosshair";
+      if (this.state !== GameState.PLAYING || this.ui.showInstructions) {
+        cursor = "default";
+      } else if (bs && bs.draggingBobbinId) {
+        cursor = "grabbing";
+      } else if (bs && bs.hoveredBobbinId) {
+        cursor = "grab";
+      }
+      if (cursor !== this._lastCanvasCursor) {
+        this._lastCanvasCursor = cursor;
+        this.renderer.canvas.style.cursor = cursor;
+      }
+    }
+
     _updateHoverPane() {
       if (this.state !== GameState.PLAYING || !this.world.roseWindow) {
         if (this.ui.hoveredPaneId !== null) {
@@ -390,21 +474,23 @@
         return;
       }
 
-      const hit = this.world.roseWindow.hitTest(
-        this.renderer.ctx,
-        this.input.pointer.worldX,
-        this.input.pointer.worldY
-      );
+      const bs = this.world.bobbinSystem;
+      const wx = bs && bs.controlMode === "keyboard" ? bs.cursorPos.x : this.input.pointer.worldX;
+      const wy = bs && bs.controlMode === "keyboard" ? bs.cursorPos.y : this.input.pointer.worldY;
+
+      const hit = this.world.roseWindow.hitTest(this.renderer.ctx, wx, wy);
       const nextId = hit ? hit.id : null;
-      if (this.world.bobbinSystem) {
-        this.world.bobbinSystem.updateAlignment(
-          this.input.pointer.worldX,
-          this.input.pointer.worldY,
-          this.world.roseWindow,
-          hit
-        );
+      const prevBobbinHover = bs ? bs.hoveredBobbinId : null;
+
+      if (bs) {
+        const hitBobbin = this.input.pointer.inside
+          ? bs.findBobbinAt(this.input.pointer.worldX, this.input.pointer.worldY)
+          : null;
+        bs.hoveredBobbinId = hitBobbin ? hitBobbin.id : null;
+        bs.updateAlignment(wx, wy, this.world.roseWindow, hit);
       }
-      if (nextId !== this.ui.hoveredPaneId) {
+
+      if (nextId !== this.ui.hoveredPaneId || (bs && prevBobbinHover !== bs.hoveredBobbinId)) {
         this.ui.hoveredPaneId = nextId;
         this._emitUi();
       }
@@ -415,12 +501,14 @@
       window.addEventListener("resize", this._boundResize);
       window.addEventListener("keydown", this._boundKeyDown);
       window.addEventListener("keyup", this._boundKeyUp);
+      window.addEventListener("blur", this._boundBlur);
       canvas.addEventListener("pointermove", this._boundPointerMove);
       canvas.addEventListener("pointerdown", this._boundPointerDown);
       window.addEventListener("pointerup", this._boundPointerUp);
       canvas.addEventListener("pointerleave", this._boundPointerLeave);
       canvas.addEventListener("wheel", this._boundWheel, { passive: false });
       canvas.addEventListener("contextmenu", this._boundContextMenu);
+      canvas.addEventListener("dblclick", this._boundDoubleClick);
     }
 
     _detachEvents() {
@@ -428,12 +516,22 @@
       window.removeEventListener("resize", this._boundResize);
       window.removeEventListener("keydown", this._boundKeyDown);
       window.removeEventListener("keyup", this._boundKeyUp);
+      window.removeEventListener("blur", this._boundBlur);
       canvas.removeEventListener("pointermove", this._boundPointerMove);
       canvas.removeEventListener("pointerdown", this._boundPointerDown);
       window.removeEventListener("pointerup", this._boundPointerUp);
       canvas.removeEventListener("pointerleave", this._boundPointerLeave);
       canvas.removeEventListener("wheel", this._boundWheel);
       canvas.removeEventListener("contextmenu", this._boundContextMenu);
+      canvas.removeEventListener("dblclick", this._boundDoubleClick);
+    }
+
+    _handleBlur() {
+      this.input.keys.clear();
+      this.input.pointer.down = false;
+      if (this.world.bobbinSystem && this.world.bobbinSystem.draggingBobbinId) {
+        this.world.bobbinSystem.endDrag(this.world.roseWindow);
+      }
     }
 
     _handleResize() {
@@ -444,10 +542,24 @@
       const key = event.key.toLowerCase();
       this.input.keys.add(key);
 
+      // Prevent browser scrolling on Arrow / Space / Tab while playing
+      if (
+        this.state === GameState.PLAYING &&
+        !this.ui.showInstructions &&
+        ["arrowup", "arrowdown", "arrowleft", "arrowright", " ", "tab"].includes(key)
+      ) {
+        event.preventDefault();
+      }
+
       if (event.repeat) return;
 
-      if (key === "escape" && this.ui.showInstructions) {
-        this.closeInstructions();
+      if (key === "escape") {
+        if (this.ui.showInstructions) {
+          this.closeInstructions();
+        } else if (this.world.bobbinSystem && this.world.bobbinSystem.selectedBobbinId) {
+          this.world.bobbinSystem.selectBobbin(null);
+          this._emitUi();
+        }
         return;
       }
 
@@ -465,9 +577,10 @@
 
       if (key === "p") {
         this.togglePause();
-      } else if (key === "d") {
+      } else if (key === "`" || key === "f3") {
+        event.preventDefault();
         this.toggleDebug();
-      } else if (key === "a") {
+      } else if (key === "x") {
         this.toggleAxes();
       } else if (key === "g") {
         this.togglePuzzleGuides();
@@ -476,9 +589,29 @@
       } else if (key === "m") {
         this.toggleBobbinMirror();
       } else if (key === "q" && this.state === GameState.PLAYING) {
-        this.rotateActiveBobbin(-1);
+        this.rotateActiveBobbin(-1, event.shiftKey);
       } else if (key === "e" && this.state === GameState.PLAYING) {
-        this.rotateActiveBobbin(1);
+        this.rotateActiveBobbin(1, event.shiftKey);
+      } else if (key === "[" && this.state === GameState.PLAYING) {
+        this.cycleBobbinColor(-1);
+      } else if (key === "]" && this.state === GameState.PLAYING) {
+        this.cycleBobbinColor(1);
+      } else if (key === " " && this.state === GameState.PLAYING) {
+        this.placeActiveAtCursor();
+      } else if (key === "tab" && this.state === GameState.PLAYING) {
+        this.cyclePlacedSelection(event.shiftKey ? -1 : 1);
+      } else if (
+        (key === "delete" || key === "backspace") &&
+        this.state === GameState.PLAYING
+      ) {
+        this.removeSelectedBobbin();
+      } else if (
+        this.state === GameState.PLAYING &&
+        ["1", "2", "3", "4", "5"].includes(key) &&
+        KB.ShapeOrder
+      ) {
+        const shapeId = KB.ShapeOrder[Number(key) - 1];
+        if (shapeId) this.selectBobbinShape(shapeId);
       } else if (key === "r" && (this.state === GameState.PLAYING || this.state === GameState.PAUSED)) {
         this.reset();
         this.setState(GameState.PLAYING);
@@ -498,34 +631,93 @@
       this.input.pointer.worldX = worldPos.x;
       this.input.pointer.worldY = worldPos.y;
       this.input.pointer.inside = true;
+
+      const bs = this.world.bobbinSystem;
+      if (bs) {
+        bs.controlMode = "mouse";
+        if (bs.draggingBobbinId) {
+          const moved = Math.hypot(
+            event.clientX - this._pointerDownPos.x,
+            event.clientY - this._pointerDownPos.y
+          );
+          if (moved > 4) this._didDragMove = true;
+          bs.updateDrag(worldPos.x, worldPos.y, this.world.roseWindow);
+        } else {
+          bs.cursorPos.x = worldPos.x;
+          bs.cursorPos.y = worldPos.y;
+        }
+      }
+
       this._updateHoverPane();
     }
 
     _handlePointerDown(event) {
       this._handlePointerMove(event);
       this.input.pointer.down = true;
-      if (this.state === GameState.PLAYING && this.world.roseWindow) {
-        const hit = this.world.roseWindow.hitTest(
-          this.renderer.ctx,
-          this.input.pointer.worldX,
-          this.input.pointer.worldY
-        );
-        this.ui.selectedPaneId = hit ? hit.id : null;
-        if (hit && this.world.bobbinSystem) {
-          if (event.button === 2) {
-            this.world.bobbinSystem.removeByPane(hit.id, this.world.roseWindow);
-          } else {
-            this.world.bobbinSystem.placeOnPane(hit, this.world.roseWindow);
-          }
+      this._didDragMove = false;
+      this._pointerDownPos = { x: event.clientX, y: event.clientY };
+
+      if (this.state !== GameState.PLAYING || !this.world.roseWindow) return;
+
+      const bs = this.world.bobbinSystem;
+      const wx = this.input.pointer.worldX;
+      const wy = this.input.pointer.worldY;
+      const hitBobbin = bs ? bs.findBobbinAt(wx, wy) : null;
+      const hitPane = this.world.roseWindow.hitTest(this.renderer.ctx, wx, wy);
+
+      // Right-click removes bobbin (or clears pane)
+      if (event.button === 2) {
+        if (hitBobbin && bs) {
+          bs.removeBobbin(hitBobbin.id, this.world.roseWindow);
+        } else if (hitPane && bs) {
+          bs.removeByPane(hitPane.id, this.world.roseWindow);
         }
         this._emitUi();
+        return;
+      }
+
+      // Left-click on a placed bobbin selects & starts dragging it
+      if (hitBobbin && bs) {
+        bs.beginDrag(hitBobbin.id, wx, wy);
+        this.ui.selectedPaneId = hitBobbin.placedPaneId || (hitPane ? hitPane.id : null);
+        this._emitUi();
+        return;
+      }
+
+      // Left-click on empty pane places active shared bobbin (and mirrored twin)
+      this.ui.selectedPaneId = hitPane ? hitPane.id : null;
+      if (hitPane && bs) {
+        bs.selectBobbin(null);
+        bs.placeOnPane(hitPane, this.world.roseWindow);
+      } else if (bs) {
+        bs.selectBobbin(null);
+      }
+      this._emitUi();
+    }
+
+    _handlePointerUp() {
+      this.input.pointer.down = false;
+      const bs = this.world.bobbinSystem;
+      if (bs && bs.draggingBobbinId) {
+        bs.endDrag(this.world.roseWindow);
+        this._emitUi();
+      }
+    }
+
+    _handleDoubleClick(event) {
+      if (this.state !== GameState.PLAYING || !this.world.bobbinSystem) return;
+      const worldPos = this.renderer.screenToWorld(event.clientX, event.clientY);
+      const hitBobbin = this.world.bobbinSystem.findBobbinAt(worldPos.x, worldPos.y);
+      if (hitBobbin) {
+        this.world.bobbinSystem.selectBobbin(hitBobbin.id);
+        this.rotateActiveBobbin(1, event.shiftKey);
       }
     }
 
     _handleWheel(event) {
       if (this.state !== GameState.PLAYING || !this.world.bobbinSystem) return;
       event.preventDefault();
-      this.rotateActiveBobbin(event.deltaY > 0 ? 1 : -1);
+      this.rotateActiveBobbin(event.deltaY > 0 ? 1 : -1, event.shiftKey);
     }
 
     _handleContextMenu(event) {

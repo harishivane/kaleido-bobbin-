@@ -112,12 +112,16 @@
       showConnectionPointsByDefault: true,
     }),
 
-    // Shared bobbin & connection-point defaults (Phase 4)
+    // Shared bobbin & connection-point defaults (Phase 4/5)
     bobbinSystem: Object.freeze({
       snapDistance: 28,
       connectRadius: 34,
       defaultRotationStep: Math.PI / 4, // 45 deg for 8-fold symmetry
+      fineRotationStep: Math.PI / 12, // 15 deg fine rotation (Shift + Q/E or Shift + Wheel)
       rotationEaseSpeed: 12,
+      moveSpeed: 210, // logical px / sec for WASD / Arrow movement
+      fineMoveMultiplier: 0.35, // hold Shift for precision nudge
+      moveBoundsRadius: 276, // keeps movable bobbins inside the outer stone frame
       pinRadius: 3.4,
       socketRadius: 4.0,
     }),

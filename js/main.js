@@ -219,7 +219,8 @@
         btnToggleMirror.setAttribute("aria-pressed", String(b.mirrorEnabled));
         btnTogglePins.setAttribute("aria-pressed", String(ui.showConnectionPoints));
 
-        const activeColor = KB.Config.stainedGlass.find((c) => c.id === ui.activeBobbinColorId) || KB.Config.stainedGlass[0];
+        const colorId = b.activeColorId || ui.activeBobbinColorId;
+        const activeColor = KB.Config.stainedGlass.find((c) => c.id === colorId) || KB.Config.stainedGlass[0];
         btnBobbinColorSwatch.style.background = activeColor.mid;
         btnBobbinColorName.textContent = activeColor.name;
 
@@ -235,7 +236,11 @@
       // Bottom inspector status pill
       const rw = engine.world.roseWindow;
       const bSum = ui.bobbinSummary;
-      if (ui.activePane && rw) {
+      if (bSum && bSum.selectedBobbinId) {
+        zoneDot.style.background = "#f9e3a8";
+        zoneDot.style.boxShadow = "0 0 8px rgba(249, 227, 168, 0.85)";
+        zoneText.textContent = `Selected ${bSum.activeShapeId} @ ${bSum.activeAngleDeg}° · Pos (${bSum.posX}, ${bSum.posY}) · Drag or WASD/Arrows · Q/E rotate · Del remove`;
+      } else if (ui.activePane && rw) {
         const p = ui.activePane;
         const zone = rw.getZoneMeta(p.ring);
         const roleLabel =
@@ -248,7 +253,7 @@
         const zonePrefix = zone ? `Zone ${zone.code} · ` : "";
         zoneDot.style.background = zone ? zone.accent : "#4ecdc4";
         zoneDot.style.boxShadow = zone ? `0 0 8px ${zone.glow}` : "0 0 8px rgba(78, 205, 196, 0.85)";
-        zoneText.textContent = `${zonePrefix}${p.label} · ${roleLabel}${linksInfo} · Click to place`;
+        zoneText.textContent = `${zonePrefix}${p.label} · ${roleLabel}${linksInfo} · Click/Space to place`;
       } else if (ui.activeZoneId && rw) {
         const zone = rw.getZoneMeta(ui.activeZoneId);
         zoneDot.style.background = zone ? zone.accent : "#4ecdc4";
@@ -259,7 +264,7 @@
       } else if (ui.summary) {
         zoneDot.style.background = "#4ecdc4";
         zoneDot.style.boxShadow = "0 0 8px rgba(78, 205, 196, 0.85)";
-        zoneText.textContent = `${ui.summary.filled}/${ui.summary.target} slots filled · Q/E or scroll to rotate · Click pane to place`;
+        zoneText.textContent = `${ui.summary.filled}/${ui.summary.target} slots · WASD/Arrows move · Q/E or wheel rotate · Drag placed bobbins`;
       }
     });
 

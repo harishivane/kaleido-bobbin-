@@ -209,10 +209,11 @@
       this.pairedBobbinId = options.pairedBobbinId || null;
     }
 
-    rotateBy(steps = 1) {
+    rotateBy(steps = 1, customStepRad = null) {
       if (!this.canRotate) return this.targetRotation;
       this.autoSpin = false;
-      this.targetRotation += steps * this.rotationStep;
+      const step = customStepRad !== null ? customStepRad : this.rotationStep;
+      this.targetRotation += steps * step;
       return this.targetRotation;
     }
 
@@ -316,6 +317,207 @@
       this.mirrorEnabled = true;
       this.showConnectionPoints = Config.kaleido.showConnectionPointsByDefault;
       this.placementCounter = 0;
+
+      // Phase 5 movement, selection & drag state
+      this.cursorPos = { x: 148, y: -48 }; // Logical world pos for keyboard/mouse active bobbin
+      this.controlMode = "mouse"; // 'mouse' | 'keyboard'
+      this.selectedBobbinId = null;
+      this.draggingBobbinId = null;
+      this.dragOffset = { x: 0, y: 0 };
+      this.hoveredBobbinId = null;
+    }
+
+    getSelectedBobbin() {
+      if (!this.selectedBobbinId) return null;
+      return this.placedBobbins.find((b) => b.id === this.selectedBobbinId) || null;
+    }
+
+    getDraggingBobbin() {
+      if (!this.draggingBobbinId) return null;
+      return this.placedBobbins.find((b) => b.id === this.draggingBobbinId) || null;
+    }
+
+    getActiveControlledBobbin() {
+      return this.getDraggingBobbin() || this.getSelectedBobbin() || this.getActiveTemplate();
+    }
+
+    selectBobbin(bobbinId) {
+      if (!bobbinId) {
+        this.selectedBobbinId = null;
+        return null;
+      }
+      const found = this.placedBobbins.find((b) => b.id === bobbinId) || null;
+      this.selectedBobbinId = found ? found.id : null;
+      if (found) {
+        this.cursorPos.x = found.x;
+        this.cursorPos.y = found.y;
+      }
+      return found;
+    }
+
+    cycleSelection(delta = 1) {
+      if (!this.placedBobbins.length) {
+        this.selectedBobbinId = null;
+        return null;
+      }
+      const idx = this.placedBobbins.findIndex((b) => b.id === this.selectedBobbinId);
+      const nextIdx =
+        idx < 0
+          ? 0
+          : (idx + delta + this.placedBobbins.length) % this.placedBobbins.length;
+      return this.selectBobbin(this.placedBobbins[nextIdx].id);
+    }
+
+    /**
+     * Hit-test placed bobbins from top (most recently placed) down.
+     */
+    findBobbinAt(worldX, worldY) {
+      for (let i = this.placedBobbins.length - 1; i >= 0; i--) {
+        const b = this.placedBobbins[i];
+        const dist = Math.hypot(worldX - b.x, worldY - b.y);
+        if (dist <= b.radius + 6) {
+          return b;
+        }
+      }
+      return null;
+    }
+
+    clampToBounds(x, y) {
+      const maxR = Config.bobbinSystem.moveBoundsRadius;
+      const dist = Math.hypot(x, y);
+      if (dist <= maxR) return { x, y };
+      const scale = maxR / dist;
+      return { x: x * scale, y: y * scale };
+    }
+
+    /**
+     * Sync a placed bobbin's mirrored twin position & rotation across x = 0.
+     */
+    syncTwin(bobbin) {
+      if (!bobbin || !bobbin.pairedBobbinId) return;
+      const twin = this.placedBobbins.find((b) => b.id === bobbin.pairedBobbinId);
+      if (!twin) return;
+      const pose = bobbin.getMirroredPose(bobbin.x, bobbin.y, bobbin.targetRotation);
+      twin.x = pose.x;
+      twin.y = pose.y;
+      twin.setTargetRotation(pose.rotation);
+    }
+
+    moveBy(dx, dy, roseWindow = null) {
+      if (dx === 0 && dy === 0) return false;
+      const target = this.getDraggingBobbin() || this.getSelectedBobbin();
+      if (target) {
+        const clamped = this.clampToBounds(target.x + dx, target.y + dy);
+        target.x = clamped.x;
+        target.y = clamped.y;
+        this.cursorPos.x = clamped.x;
+        this.cursorPos.y = clamped.y;
+        this.syncTwin(target);
+        if (roseWindow) {
+          // Detach pane link while freely dragged/nudged until snapped
+          this._clearPaneTint(target.placedPaneId, roseWindow);
+          target.placedPaneId = null;
+          if (target.pairedBobbinId) {
+            const twin = this.placedBobbins.find((b) => b.id === target.pairedBobbinId);
+            if (twin) {
+              this._clearPaneTint(twin.placedPaneId, roseWindow);
+              twin.placedPaneId = null;
+            }
+          }
+        }
+        return true;
+      }
+
+      const clamped = this.clampToBounds(this.cursorPos.x + dx, this.cursorPos.y + dy);
+      this.cursorPos.x = clamped.x;
+      this.cursorPos.y = clamped.y;
+      this.controlMode = "keyboard";
+      return true;
+    }
+
+    beginDrag(bobbinId, worldX, worldY) {
+      const b = this.placedBobbins.find((item) => item.id === bobbinId);
+      if (!b) return null;
+      this.draggingBobbinId = b.id;
+      this.selectedBobbinId = b.id;
+      this.dragOffset.x = b.x - worldX;
+      this.dragOffset.y = b.y - worldY;
+      this.controlMode = "mouse";
+      return b;
+    }
+
+    updateDrag(worldX, worldY, roseWindow) {
+      const b = this.getDraggingBobbin();
+      if (!b) return false;
+      const clamped = this.clampToBounds(worldX + this.dragOffset.x, worldY + this.dragOffset.y);
+      b.x = clamped.x;
+      b.y = clamped.y;
+      this.cursorPos.x = clamped.x;
+      this.cursorPos.y = clamped.y;
+      this.syncTwin(b);
+      if (roseWindow) {
+        if (b.placedPaneId) {
+          this._clearPaneTint(b.placedPaneId, roseWindow);
+          b.placedPaneId = null;
+        }
+        if (b.pairedBobbinId) {
+          const twin = this.placedBobbins.find((item) => item.id === b.pairedBobbinId);
+          if (twin && twin.placedPaneId) {
+            this._clearPaneTint(twin.placedPaneId, roseWindow);
+            twin.placedPaneId = null;
+          }
+        }
+      }
+      return true;
+    }
+
+    endDrag(roseWindow) {
+      const b = this.getDraggingBobbin();
+      if (!b) return null;
+      this.draggingBobbinId = null;
+
+      // Snap cleanly into the pane under the released bobbin (plus mirrored peer)
+      if (roseWindow) {
+        const hitPane = roseWindow.panes.reduce((best, p) => {
+          const d = Math.hypot(p.center.x - b.x, p.center.y - b.y);
+          if (d <= p.shapeRadius * 1.45 && (!best || d < best.d)) {
+            return { pane: p, d };
+          }
+          return best;
+        }, null);
+
+        if (hitPane) {
+          b.x = hitPane.pane.center.x;
+          b.y = hitPane.pane.center.y;
+          b.placedPaneId = hitPane.pane.id;
+          if (hitPane.pane.role === "target") {
+            hitPane.pane.currentColorId = b.colorId;
+          }
+          if (b.pairedBobbinId) {
+            const twin = this.placedBobbins.find((item) => item.id === b.pairedBobbinId);
+            const peers = roseWindow.getSymmetricPeers(hitPane.pane);
+            if (twin && peers[0]) {
+              twin.x = peers[0].center.x;
+              twin.y = peers[0].center.y;
+              twin.placedPaneId = peers[0].id;
+              if (peers[0].role === "target") {
+                peers[0].currentColorId = twin.colorId;
+              }
+            } else {
+              this.syncTwin(b);
+            }
+          }
+        }
+      }
+      return b;
+    }
+
+    _clearPaneTint(paneId, roseWindow) {
+      if (!paneId || !roseWindow) return;
+      const pane = roseWindow.getPaneById(paneId);
+      if (pane && pane.role === "target") {
+        pane.currentColorId = null;
+      }
     }
 
     getActiveTemplate() {
@@ -327,20 +529,33 @@
     selectShape(shapeId) {
       if (!SharedShapes[shapeId]) return null;
       this.activeShapeId = shapeId;
+      this.selectedBobbinId = null;
       return this.getActiveTemplate();
     }
 
     cycleColor(delta = 1) {
-      const tpl = this.getActiveTemplate();
+      const target = this.getSelectedBobbin();
+      const tpl = target || this.getActiveTemplate();
       const colors = Config.stainedGlass;
       const idx = Math.max(0, colors.findIndex((c) => c.id === tpl.colorId));
       const next = colors[(idx + delta + colors.length) % colors.length];
       tpl.colorId = next.id;
+      if (target && target.pairedBobbinId) {
+        const twin = this.placedBobbins.find((b) => b.id === target.pairedBobbinId);
+        if (twin) twin.colorId = next.id;
+      }
       return next;
     }
 
-    rotateActive(steps = 1) {
-      return this.getActiveTemplate().rotateBy(steps);
+    rotateActive(steps = 1, fine = false) {
+      const customStep = fine ? Config.bobbinSystem.fineRotationStep : null;
+      const selected = this.getSelectedBobbin();
+      if (selected) {
+        const ang = selected.rotateBy(steps, customStep);
+        this.syncTwin(selected);
+        return ang;
+      }
+      return this.getActiveTemplate().rotateBy(steps, customStep);
     }
 
     toggleMirror() {
@@ -360,6 +575,12 @@
       this.placedBobbins.length = 0;
       this.alignment = null;
       this.placementCounter = 0;
+      this.selectedBobbinId = null;
+      this.draggingBobbinId = null;
+      this.hoveredBobbinId = null;
+      this.cursorPos.x = 148;
+      this.cursorPos.y = -48;
+      this.controlMode = "mouse";
       this.activeShapeId = ShapeOrder[0];
       this.templates.forEach((tpl) => {
         tpl.setTargetRotation(0);
@@ -367,6 +588,74 @@
         tpl.colorId = SharedShapes[tpl.shapeId].defaultColorId;
         tpl.mirrored = this.mirrorEnabled;
       });
+    }
+
+    /**
+     * Place the active shared bobbin freely at world coordinates (with mirrored twin).
+     */
+    placeAtPosition(x, y, roseWindow = null) {
+      const tpl = this.getActiveTemplate();
+      const clamped = this.clampToBounds(x, y);
+      const groupId = ++this.placementCounter;
+      const angle = Math.atan2(clamped.y, clamped.x) + tpl.targetRotation;
+
+      const primary = tpl.clone({
+        id: `placed-${groupId}-a`,
+        x: clamped.x,
+        y: clamped.y,
+        rotation: angle,
+        mirrored: this.mirrorEnabled,
+        placedPaneId: null,
+      });
+      this.placedBobbins.push(primary);
+
+      if (this.mirrorEnabled && Math.abs(clamped.x) > 8) {
+        const pose = primary.getMirroredPose(primary.x, primary.y, primary.rotation);
+        const twin = tpl.clone({
+          id: `placed-${groupId}-b`,
+          x: pose.x,
+          y: pose.y,
+          rotation: pose.rotation,
+          mirrored: true,
+          placedPaneId: null,
+        });
+        primary.pairedBobbinId = twin.id;
+        twin.pairedBobbinId = primary.id;
+        this.placedBobbins.push(twin);
+      }
+
+      this.selectedBobbinId = primary.id;
+      this.cursorPos.x = primary.x;
+      this.cursorPos.y = primary.y;
+      if (roseWindow) {
+        this.updateAlignment(primary.x, primary.y, roseWindow, null);
+      }
+      return primary;
+    }
+
+    removeBobbin(bobbinId, roseWindow) {
+      const idx = this.placedBobbins.findIndex((b) => b.id === bobbinId);
+      if (idx < 0) return false;
+      const removed = this.placedBobbins.splice(idx, 1)[0];
+      this._clearPaneTint(removed.placedPaneId, roseWindow);
+
+      if (removed.pairedBobbinId) {
+        const pIdx = this.placedBobbins.findIndex((b) => b.id === removed.pairedBobbinId);
+        if (pIdx >= 0) {
+          const partner = this.placedBobbins.splice(pIdx, 1)[0];
+          this._clearPaneTint(partner.placedPaneId, roseWindow);
+        }
+      }
+      if (
+        this.selectedBobbinId === removed.id ||
+        this.selectedBobbinId === removed.pairedBobbinId
+      ) {
+        this.selectedBobbinId = null;
+      }
+      if (this.draggingBobbinId === removed.id) {
+        this.draggingBobbinId = null;
+      }
+      return true;
     }
 
     /**
@@ -448,6 +737,15 @@
           }
         }
       }
+      if (
+        this.selectedBobbinId === removed.id ||
+        this.selectedBobbinId === removed.pairedBobbinId
+      ) {
+        this.selectedBobbinId = null;
+      }
+      if (this.draggingBobbinId === removed.id) {
+        this.draggingBobbinId = null;
+      }
       return true;
     }
 
@@ -460,11 +758,16 @@
         return null;
       }
 
-      const tpl = this.getActiveTemplate();
-      const baseAngle = hoveredPane ? hoveredPane.center.angle : Math.atan2(worldY, worldX);
-      const previewAngle = baseAngle + tpl.rotation;
-      const anchorX = hoveredPane ? hoveredPane.center.x : worldX;
-      const anchorY = hoveredPane ? hoveredPane.center.y : worldY;
+      const selected = this.getSelectedBobbin();
+      const tpl = selected || this.getActiveTemplate();
+      const baseAngle = selected
+        ? selected.rotation
+        : hoveredPane
+          ? hoveredPane.center.angle
+          : Math.atan2(worldY, worldX);
+      const previewAngle = selected ? selected.rotation : baseAngle + tpl.rotation;
+      const anchorX = selected ? selected.x : hoveredPane ? hoveredPane.center.x : worldX;
+      const anchorY = selected ? selected.y : hoveredPane ? hoveredPane.center.y : worldY;
 
       const pins = tpl.getWorldPins(anchorX, anchorY, previewAngle);
       const candidatePoints = hoveredPane
@@ -513,12 +816,19 @@
     }
 
     getSummary() {
+      const active = this.getActiveControlledBobbin();
       return {
         placedCount: this.placedBobbins.length,
-        activeShapeId: this.activeShapeId,
-        activeAngleDeg: this.getActiveTemplate().getRotationDegrees(),
+        activeShapeId: active.shapeId,
+        activeColorId: active.colorId,
+        activeAngleDeg: active.getRotationDegrees(),
         mirrorEnabled: this.mirrorEnabled,
         activeMatches: this.alignment ? this.alignment.matches.length : 0,
+        selectedBobbinId: this.selectedBobbinId,
+        draggingBobbinId: this.draggingBobbinId,
+        controlMode: this.controlMode,
+        posX: Math.round(this.cursorPos.x),
+        posY: Math.round(this.cursorPos.y),
       };
     }
   }
