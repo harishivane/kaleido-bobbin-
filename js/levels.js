@@ -80,7 +80,22 @@
       swirlStrength: 0.65,
       windVariability: 0.35,
       guideTip:
-        "Grandmaster: Strong changing wind + reversing currents · Master precision under pressure",
+        "Challenge 5: Strong changing wind + reversing currents · Master precision under pressure",
+    }),
+    Object.freeze({
+      number: 6,
+      id: "grand-kaleidoscope",
+      title: "Grand Kaleidoscope",
+      subtitle: "Multi-Node · Apex Challenge",
+      segments: 12,
+      activeRings: Object.freeze(["inner", "lancet", "medallion", "crown"]),
+      misalignedSeed: 8,
+      windEnabled: true,
+      windStrength: 0.95,
+      swirlStrength: 0.8,
+      windVariability: 0.42,
+      guideTip:
+        "Apex Level 6: Multiple active multi-node bobbins, 6 symmetry axes & reversing vortex",
     }),
   ]);
 
@@ -144,7 +159,12 @@
 
       for (let i = 0; i < count && i < candidates.length; i++) {
         const pane = candidates[(i * 3) % candidates.length];
-        const shapeId = pane.shape === "circle" ? "medallion" : pane.shape;
+        const shapeId =
+          pane.ring === "crown" && lvl.number >= 6
+            ? "starwheel"
+            : pane.shape === "circle"
+              ? "medallion"
+              : pane.shape;
         const offsetAngle = (i % 2 === 0 ? 1 : -1) * (Math.PI / 3); // 60 deg off
         const dx = (i % 2 === 0 ? 1 : -1) * 18;
         const dy = (i % 3 === 0 ? -16 : 16);
