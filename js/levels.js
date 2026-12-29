@@ -31,22 +31,39 @@
       id: "symmetry-lancets",
       title: "Lancet Challenge",
       subtitle: "Collar & Gothic Lancets",
+      segments: 8,
       activeRings: Object.freeze(["inner", "lancet"]),
+      misalignedSeed: 2,
       windEnabled: true,
       windStrength: 0.4,
       guideTip:
-        "Challenge 2: Light wind applies rotational moment · Use Q/E to align Lancets (2) & Petals (1)",
+        "Challenge 2: Light wind + 2 misaligned bobbins · Reposition & rotate (Q/E) to align",
     }),
     Object.freeze({
       number: 3,
       id: "cathedral-rose",
       title: "Full Rose Window",
       subtitle: "All 4 Symmetry Rings",
+      segments: 8,
       activeRings: Object.freeze(["inner", "lancet", "medallion", "crown"]),
+      misalignedSeed: 3,
       windEnabled: true,
       windStrength: 0.55,
       guideTip:
-        "Mastery: Complete all 19 slots across Collar, Lancets, Medallions & Outer Kites",
+        "Challenge 3: 4 symmetry axes · Reposition misaligned bobbins & complete all 19 slots",
+    }),
+    Object.freeze({
+      number: 4,
+      id: "dodeca-axes",
+      title: "12-Fold Multi-Axis",
+      subtitle: "6 Symmetry Axes · Master",
+      segments: 12,
+      activeRings: Object.freeze(["inner", "lancet", "medallion", "crown"]),
+      misalignedSeed: 4,
+      windEnabled: true,
+      windStrength: 0.65,
+      guideTip:
+        "Master: 6 symmetry axes (12-fold) · Accurately reposition misaligned bobbins & match all patterns",
     }),
   ]);
 
@@ -91,6 +108,41 @@
         if (p.role === "target") {
           p.currentColorId = active.has(p.ring) ? null : p.targetColorId;
         }
+      }
+    }
+
+    /**
+     * Spawn pre-placed misaligned bobbins on target slots so the player must
+     * accurately reposition and rotate them to validate symmetry.
+     */
+    seedMisalignedBobbins(roseWindow, bobbinSystem) {
+      const lvl = this.getCurrentLevel();
+      const count = lvl.misalignedSeed || 0;
+      if (!roseWindow || !bobbinSystem || count <= 0) return;
+
+      const active = new Set(lvl.activeRings);
+      const candidates = roseWindow.panes.filter(
+        (p) => p.role === "target" && active.has(p.ring)
+      );
+
+      for (let i = 0; i < count && i < candidates.length; i++) {
+        const pane = candidates[(i * 3) % candidates.length];
+        const shapeId = pane.shape === "circle" ? "medallion" : pane.shape;
+        const offsetAngle = (i % 2 === 0 ? 1 : -1) * (Math.PI / 3); // 60 deg off
+        const dx = (i % 2 === 0 ? 1 : -1) * 18;
+        const dy = (i % 3 === 0 ? -16 : 16);
+
+        const b = new KB.Bobbin({
+          id: `seed-misaligned-${i}`,
+          shapeId,
+          colorId: pane.targetColorId,
+          x: pane.center.x + dx,
+          y: pane.center.y + dy,
+          rotation: pane.center.angle + offsetAngle,
+          mirrored: false,
+          placedPaneId: null,
+        });
+        bobbinSystem.placedBobbins.push(b);
       }
     }
   }

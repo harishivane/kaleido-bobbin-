@@ -13,7 +13,7 @@
   const KB = (global.KaleidoBobbin = global.KaleidoBobbin || {});
   const { Config } = KB;
 
-  const ANGLE_TOLERANCE = 0.32; // ~18 degrees generous snap tolerance
+  const ANGLE_TOLERANCE = 0.22; // ~12.5 degrees requiring accurate alignment
 
   function wrapAngleSigned(rad) {
     let a = (rad + Math.PI) % (Math.PI * 2);
@@ -160,7 +160,7 @@
           (expectedShape === "medallion" && bobbin.shapeId === "quatrefoil");
         const colorOk = bobbin.colorId === expectedColorId;
         const posDist = Math.hypot(bobbin.x - pane.center.x, bobbin.y - pane.center.y);
-        const posOk = posDist <= Config.bobbinSystem.snapDistance * 1.05;
+        const posOk = posDist <= Config.bobbinSystem.snapDistance * 0.55;
         const angleErr = angularErrorForShape(bobbin, expectedAngle);
         const angleOk = Math.abs(angleErr) <= ANGLE_TOLERANCE;
 

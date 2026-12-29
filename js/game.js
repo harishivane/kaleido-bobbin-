@@ -189,6 +189,10 @@
       this.world.threads.length = 0;
       this.world.particles.length = 0;
       if (this.world.roseWindow && this.world.roseWindow.resetTargets) {
+        const targetSegments = lvl && lvl.segments ? lvl.segments : Config.kaleido.segments;
+        if (this.world.roseWindow.segments !== targetSegments) {
+          this.world.roseWindow.build(targetSegments);
+        }
         this.world.roseWindow.resetTargets();
         if (this.world.levels) {
           this.world.levels.applyToRoseWindow(this.world.roseWindow);
@@ -196,6 +200,9 @@
       }
       if (this.world.bobbinSystem) {
         this.world.bobbinSystem.reset();
+        if (this.world.levels && this.world.roseWindow) {
+          this.world.levels.seedMisalignedBobbins(this.world.roseWindow, this.world.bobbinSystem);
+        }
       }
       if (this.world.wind) {
         this.world.wind.reset();
