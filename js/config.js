@@ -137,6 +137,10 @@
       torqueFactor: 1.45, // rotational moment strength (rad/s^2)
       angularDamping: 0.92,
       streakCount: 28,
+      ebbDuration: 7.0, // seconds per Ebb interval
+      floodDuration: 7.0, // seconds per Flood interval
+      ebbStrengthScale: 0.55,
+      floodStrengthScale: 1.25,
     }),
 
     // Spool energy system (Phase 9)

@@ -1282,12 +1282,13 @@
       ctx.restore();
 
       // Label below vane
+      const tideColor = wind.tidePhase === "FLOOD" ? "#8ef4ea" : "#f3c669";
       ctx.font = '700 9px "Cascadia Code", "Consolas", monospace';
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
-      ctx.fillStyle = wind.enabled ? "#8ef4ea" : "rgba(191, 182, 212, 0.6)";
+      ctx.fillStyle = wind.enabled ? tideColor : "rgba(191, 182, 212, 0.6)";
       ctx.fillText(
-        wind.enabled ? `WIND ${wind.getDirectionDegrees()}°` : "WIND OFF",
+        wind.enabled ? `${wind.tidePhase} ${wind.getDirectionDegrees()}°` : "WIND OFF",
         0,
         r + 5
       );
@@ -1443,7 +1444,7 @@
         `FPS     : ${engineState.metrics.fps.toFixed(1)}`,
         `RENDER  : ${this.stats.lastRenderMs.toFixed(2)} ms`,
         `VALID   : ${vr ? `${vr.matchedCount}/${vr.totalTargets} (${vr.percent}%)` : "-"}`,
-        `WIND    : ${ws ? (ws.enabled ? `${ws.angleDeg}° @ ${ws.strengthPct}% (τ ${ws.maxTorque})` : "OFF") : "-"}`,
+        `WIND    : ${ws ? (ws.enabled ? `${ws.tidePhase} ${ws.tideRemaining}s · ${ws.angleDeg}° @ ${ws.strengthPct}%` : "OFF") : "-"}`,
         `BOBBIN  : ${bSummary.activeShapeId} @ ${bSummary.activeAngleDeg}° (${bSummary.controlMode})`,
         `PLACED  : ${bSummary.placedCount} | LINKS: ${bSummary.activeMatches}`,
         `HOVER   : ${hovered ? `${hovered.id} [${hovered.role}]` : "none"}`,

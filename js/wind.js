@@ -29,6 +29,8 @@
       this.baseStrength = cfg.baseStrength;
       this.effectiveStrength = cfg.baseStrength;
       this.gustPhase = 0;
+      this.tidePhase = "FLOOD"; // "FLOOD" | "EBB"
+      this.tideTimer = cfg.floodDuration;
       this.streaks = this._createStreaks(cfg.streakCount);
       this.lastMaxTorque = 0;
     }
@@ -41,6 +43,8 @@
       this.baseStrength = cfg.baseStrength;
       this.effectiveStrength = cfg.baseStrength;
       this.gustPhase = 0;
+      this.tidePhase = "FLOOD";
+      this.tideTimer = cfg.floodDuration;
       this.lastMaxTorque = 0;
     }
 
@@ -102,14 +106,31 @@
     update(dt, bobbinSystem) {
       const cfg = Config.wind;
 
+      // Advance Ebb / Flood tidal intervals and reverse wind direction on transition
+      if (this.enabled) {
+        this.tideTimer -= dt;
+        if (this.tideTimer <= 0) {
+          if (this.tidePhase === "FLOOD") {
+            this.tidePhase = "EBB";
+            this.tideTimer = cfg.ebbDuration;
+          } else {
+            this.tidePhase = "FLOOD";
+            this.tideTimer = cfg.floodDuration;
+          }
+          // Reverse wind direction by 180 degrees
+          this.targetAngle += Math.PI;
+        }
+      }
+
       // Smoothly ease wind direction toward targetAngle
       const dirDiff = this.targetAngle - this.angle;
-      this.angle += dirDiff * Math.min(1, dt * 6);
+      this.angle += dirDiff * Math.min(1, dt * 4.5);
 
-      // Sinusoidal gust modulation
+      // Sinusoidal gust modulation scaled by Flood vs Ebb interval
       this.gustPhase += dt * cfg.gustFrequency;
       const gust = Math.sin(this.gustPhase) * cfg.gustAmplitude;
-      this.effectiveStrength = Math.max(0.05, Math.min(1.2, this.baseStrength + gust));
+      const tideScale = this.tidePhase === "FLOOD" ? cfg.floodStrengthScale : cfg.ebbStrengthScale;
+      this.effectiveStrength = Math.max(0.05, Math.min(1.4, (this.baseStrength + gust) * tideScale));
 
       // Update ambient wind streaks
       const speedMult = this.enabled ? 90 + this.effectiveStrength * 140 : 18;
@@ -150,15 +171,15 @@
         const resistance = b.placedPaneId ? 0.22 : 1.0;
         b.targetRotation += torque * resistance * dt;
 
-        // Subtle translational wind drift on unpinned (free) bobbins
-        if (!b.placedPaneId) {
-          const drift = cfg.driftSpeed * this.effectiveStrength * dt;
-          const nextX = b.x + Math.cos(this.angle) * drift;
-          const nextY = b.y + Math.sin(this.angle) * drift;
-          const clamped = bobbinSystem.clampToBounds(nextX, nextY);
-          b.x = clamped.x;
-          b.y = clamped.y;
-        }
+        // Dynamic translational wind drift (free bobbins drift, pinned bobbins sway subtly)
+        const driftScale = b.placedPaneId ? 0.12 : 1.0;
+        const drift = cfg.driftSpeed * this.effectiveStrength * driftScale * dt;
+        const nextX = b.x + Math.cos(this.angle) * drift;
+        const nextY = b.y + Math.sin(this.angle) * drift;
+        const clamped = bobbinSystem.clampToBounds(nextX, nextY);
+        b.x = clamped.x;
+        b.y = clamped.y;
+        bobbinSystem.syncTwin(b);
       }
     }
 
@@ -183,6 +204,8 @@
         angleDeg: this.getDirectionDegrees(),
         strengthPct: Math.round(this.effectiveStrength * 100),
         maxTorque: Number(this.lastMaxTorque.toFixed(2)),
+        tidePhase: this.tidePhase,
+        tideRemaining: Math.max(0, Math.ceil(this.tideTimer)),
       };
     }
   }
