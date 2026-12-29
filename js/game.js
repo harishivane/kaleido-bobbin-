@@ -44,10 +44,12 @@
         pulse: 0,
       };
 
-      // Phase 2 interactive UI/inspection state
+      // Phase 2/3 interactive UI, instructions & puzzle-area state
       this.ui = {
         showAxes: Config.kaleido.showAxesByDefault,
         showPuzzleGuides: Config.kaleido.showPuzzleGuidesByDefault,
+        showInstructions: false,
+        activeZoneId: null,
         hoveredPaneId: null,
         selectedPaneId: null,
       };
@@ -149,12 +151,41 @@
       this.hud.level = 1;
       this.kaleido.angle = 0;
       this.kaleido.pulse = 0;
+      this.ui.showInstructions = false;
+      this.ui.activeZoneId = null;
       this.ui.hoveredPaneId = null;
       this.ui.selectedPaneId = null;
       this.world.entities.length = 0;
       this.world.threads.length = 0;
       this.world.particles.length = 0;
       this._emitHud();
+      this._emitUi();
+    }
+
+    openInstructions() {
+      this.ui.showInstructions = true;
+      this._emitUi();
+    }
+
+    closeInstructions() {
+      if (!this.ui.showInstructions) return;
+      this.ui.showInstructions = false;
+      this._emitUi();
+    }
+
+    toggleInstructions() {
+      this.ui.showInstructions = !this.ui.showInstructions;
+      this._emitUi();
+      return this.ui.showInstructions;
+    }
+
+    setActiveZone(zoneId) {
+      this.ui.activeZoneId = zoneId || null;
+      this._emitUi();
+    }
+
+    toggleZone(zoneId) {
+      this.ui.activeZoneId = this.ui.activeZoneId === zoneId ? null : zoneId;
       this._emitUi();
     }
 
@@ -282,6 +313,7 @@
           showDebug: this.renderer.showDebug,
           activePane,
           summary: rw ? rw.getSummary() : null,
+          zoneStats: rw ? rw.getZoneStats() : [],
         })
       );
     }
@@ -338,6 +370,23 @@
       this.input.keys.add(key);
 
       if (event.repeat) return;
+
+      if (key === "escape" && this.ui.showInstructions) {
+        this.closeInstructions();
+        return;
+      }
+
+      if (key === "h") {
+        this.toggleInstructions();
+        return;
+      }
+
+      if (this.ui.showInstructions) {
+        if (key === "enter" && this.state === GameState.TITLE) {
+          this.startGame();
+        }
+        return;
+      }
 
       if (key === "p") {
         this.togglePause();

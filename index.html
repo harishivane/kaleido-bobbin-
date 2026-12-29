@@ -40,6 +40,15 @@
           <button
             type="button"
             class="icon-btn"
+            id="btn-hud-help"
+            aria-label="Open instructions"
+            title="Instructions (H)"
+          >
+            <span aria-hidden="true">?</span>
+          </button>
+          <button
+            type="button"
+            class="icon-btn"
             id="btn-axes"
             aria-label="Toggle symmetry axes"
             title="Toggle Symmetry Axes (A)"
@@ -80,33 +89,169 @@
         </div>
       </header>
 
+      <!-- Puzzle Areas selector dock (visible during PLAYING) -->
+      <aside class="zones-panel" id="puzzle-areas-panel" aria-label="Puzzle areas" hidden>
+        <div class="zones-header">
+          <span class="zones-title">Puzzle Areas</span>
+          <span class="zones-progress" id="zones-total-progress">0/19</span>
+        </div>
+        <div class="zones-list" id="zones-list" role="group" aria-label="Filter puzzle zone">
+          <!-- Populated dynamically from Config.puzzleZones -->
+        </div>
+        <button type="button" class="zones-clear-btn" id="btn-clear-zone" hidden>
+          Show All Rings
+        </button>
+      </aside>
+
       <!-- Bottom puzzle-area inspector chip (visible during PLAYING) -->
       <footer class="zone-bar" id="zone-bar" hidden aria-live="polite">
         <div class="zone-pill">
-          <span class="zone-dot" aria-hidden="true"></span>
+          <span class="zone-dot" id="zone-dot" aria-hidden="true"></span>
           <span id="zone-text">Hover a glass pane to inspect its symmetry pair</span>
         </div>
       </footer>
 
-      <!-- Title / Ready overlay -->
-      <section class="overlay" id="overlay-title" aria-labelledby="game-title">
-        <div class="overlay-card">
-          <p class="eyebrow">Phase 2 &middot; Rose Window</p>
+      <!-- Title / Start screen overlay -->
+      <section class="overlay overlay-title" id="overlay-title" aria-labelledby="game-title">
+        <div class="overlay-card title-card">
+          <div class="title-emblem" aria-hidden="true">
+            <svg viewBox="0 0 64 64" width="52" height="52" fill="none">
+              <circle cx="32" cy="32" r="28" stroke="url(#brassGrad)" stroke-width="2" stroke-opacity="0.7" />
+              <circle cx="32" cy="32" r="19" stroke="url(#brassGrad)" stroke-width="1.2" stroke-opacity="0.45" stroke-dasharray="3 3" />
+              <path d="M32 6 L40 24 L58 32 L40 40 L32 58 L24 40 L6 32 L24 24 Z" fill="url(#jewelGrad)" fill-opacity="0.88" stroke="#f9e3a8" stroke-width="1.2" />
+              <circle cx="32" cy="32" r="6" fill="#17122a" stroke="#f9e3a8" stroke-width="1.6" />
+              <circle cx="32" cy="32" r="2.2" fill="#f9e3a8" />
+              <defs>
+                <linearGradient id="brassGrad" x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#f9e3a8" />
+                  <stop offset="1" stop-color="#b98332" />
+                </linearGradient>
+                <radialGradient id="jewelGrad" cx="32" cy="32" r="26" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#ffe694" />
+                  <stop offset="0.45" stop-color="#ef6f6c" />
+                  <stop offset="1" stop-color="#874fd9" />
+                </radialGradient>
+              </defs>
+            </svg>
+          </div>
+
+          <p class="eyebrow">Atelier of Reflected Light</p>
           <h1 id="game-title" class="game-title">Kaleido Bobbin</h1>
+
+          <div class="title-divider" aria-hidden="true">
+            <span></span>
+            <i>&#10022;</i>
+            <span></span>
+          </div>
+
           <p class="subtitle">
-            Stained-glass rose window with decorative borders, symmetry axes, and mapped puzzle areas.
+            Restore symmetry across the stained-glass rose window using luminous bobbin threads and mirror guides.
           </p>
-          <div class="overlay-actions">
-            <button type="button" class="primary-btn" id="btn-start">
-              Enter Loom
+
+          <div class="overlay-actions overlay-actions-title">
+            <button type="button" class="primary-btn btn-lg" id="btn-start">
+              <span aria-hidden="true">&#9654;</span> Play
+            </button>
+            <button type="button" class="secondary-btn btn-lg" id="btn-instructions">
+              Instructions
             </button>
           </div>
+
           <p class="hint-row">
+            <span><kbd>Enter</kbd> Play</span>
+            <span><kbd>H</kbd> Instructions</span>
+            <span><kbd>A</kbd> Axes</span>
+            <span><kbd>G</kbd> Guides</span>
+          </p>
+        </div>
+      </section>
+
+      <!-- Instructions modal -->
+      <section
+        class="overlay overlay-dim"
+        id="overlay-instructions"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="instructions-title"
+        hidden
+      >
+        <div class="overlay-card instructions-card">
+          <div class="modal-header">
+            <div>
+              <p class="eyebrow modal-eyebrow">How to Play</p>
+              <h2 id="instructions-title" class="overlay-heading">Instructions</h2>
+            </div>
+            <button
+              type="button"
+              class="icon-btn modal-close"
+              id="btn-close-instructions"
+              aria-label="Close instructions"
+              title="Close (Esc)"
+            >
+              <span aria-hidden="true">&times;</span>
+            </button>
+          </div>
+
+          <ol class="steps-list">
+            <li>
+              <span class="step-badge">1</span>
+              <div>
+                <strong>Read the Pattern Side</strong>
+                <p>The illuminated <em>left half</em> of the rose window holds the reference stained-glass design.</p>
+              </div>
+            </li>
+            <li>
+              <span class="step-badge">2</span>
+              <div>
+                <strong>Follow the Symmetry Axes</strong>
+                <p>Hover or click any pane to trace its glowing mirror arc across the central vertical axis.</p>
+              </div>
+            </li>
+            <li>
+              <span class="step-badge">3</span>
+              <div>
+                <strong>Inspect the 4 Puzzle Areas</strong>
+                <p>Use the Puzzle Areas panel to highlight each concentric ring and review its target slots.</p>
+              </div>
+            </li>
+          </ol>
+
+          <div class="zone-legend" aria-label="Puzzle area zones">
+            <div class="legend-item">
+              <span class="legend-pip" style="--pip-color:#f3c669">I</span>
+              <span><strong>Inner Collar</strong> &middot; 4 slots</span>
+            </div>
+            <div class="legend-item">
+              <span class="legend-pip" style="--pip-color:#ef6f6c">II</span>
+              <span><strong>Gothic Lancets</strong> &middot; 8 slots</span>
+            </div>
+            <div class="legend-item">
+              <span class="legend-pip" style="--pip-color:#4ecdc4">III</span>
+              <span><strong>Medallions</strong> &middot; 3 slots</span>
+            </div>
+            <div class="legend-item">
+              <span class="legend-pip" style="--pip-color:#9b72f2">IV</span>
+              <span><strong>Outer Kites</strong> &middot; 4 slots</span>
+            </div>
+          </div>
+
+          <div class="controls-grid" aria-label="Keyboard shortcuts">
+            <span><kbd>Enter</kbd> Play</span>
+            <span><kbd>H</kbd> Instructions</span>
             <span><kbd>A</kbd> Axes</span>
             <span><kbd>G</kbd> Guides</span>
             <span><kbd>P</kbd> Pause</span>
+            <span><kbd>R</kbd> Reset</span>
             <span><kbd>D</kbd> Debug</span>
-          </p>
+            <span><kbd>Esc</kbd> Close</span>
+          </div>
+
+          <div class="overlay-actions modal-actions">
+            <button type="button" class="secondary-btn" id="btn-instructions-back">Back</button>
+            <button type="button" class="primary-btn" id="btn-instructions-play">
+              <span aria-hidden="true">&#9654;</span> Play Now
+            </button>
+          </div>
         </div>
       </section>
 
@@ -117,6 +262,7 @@
           <p class="subtitle">Simulation halted cleanly.</p>
           <div class="overlay-actions">
             <button type="button" class="primary-btn" id="btn-resume">Resume</button>
+            <button type="button" class="secondary-btn" id="btn-pause-help">Instructions</button>
             <button type="button" class="secondary-btn" id="btn-return-title">Title</button>
           </div>
         </div>

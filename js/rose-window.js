@@ -391,20 +391,64 @@
     getSummary() {
       let source = 0;
       let target = 0;
+      let filled = 0;
       let axis = 0;
       for (let i = 0; i < this.panes.length; i++) {
-        const role = this.panes[i].role;
-        if (role === "source") source++;
-        else if (role === "target") target++;
-        else axis++;
+        const p = this.panes[i];
+        if (p.role === "source") source++;
+        else if (p.role === "target") {
+          target++;
+          if (p.currentColorId !== null) filled++;
+        } else axis++;
       }
       return {
         total: this.panes.length,
         source,
         target,
+        filled,
         axis,
         axes: this.axes.length,
       };
+    }
+
+    /**
+     * Per-zone target/filled/source breakdown for the Puzzle Areas panel.
+     */
+    getZoneStats() {
+      const zones = Config.puzzleZones || [];
+      return zones.map((zone) => {
+        let source = 0;
+        let target = 0;
+        let filled = 0;
+        let axis = 0;
+        for (let i = 0; i < this.panes.length; i++) {
+          const p = this.panes[i];
+          if (p.ring !== zone.id) continue;
+          if (p.role === "source") source++;
+          else if (p.role === "target") {
+            target++;
+            if (p.currentColorId !== null) filled++;
+          } else {
+            axis++;
+          }
+        }
+        return {
+          ...zone,
+          source,
+          target,
+          filled,
+          axis,
+          complete: target > 0 && filled === target,
+        };
+      });
+    }
+
+    /**
+     * Look up zone metadata by ring id ('inner' | 'lancet' | 'medallion' | 'crown').
+     */
+    getZoneMeta(ringId) {
+      const zones = Config.puzzleZones || [];
+      return zones.find((z) => z.id === ringId) || null;
     }
   }
 

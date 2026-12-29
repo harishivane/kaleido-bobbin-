@@ -18,7 +18,7 @@
 
   KB.Config = Object.freeze({
     title: "Kaleido Bobbin",
-    version: "0.2.0-phase2",
+    version: "0.3.0-phase3",
 
     // Logical reference arena (centered at world origin 0, 0)
     world: Object.freeze({
@@ -28,6 +28,46 @@
       innerRingRadius: 62,
       bobbinRadius: 46,
     }),
+
+    // Named puzzle areas corresponding to the concentric rose window rings
+    puzzleZones: Object.freeze([
+      Object.freeze({
+        id: "inner",
+        code: "I",
+        name: "Inner Collar",
+        shortName: "Collar",
+        description: "Scalloped petals encircling the central bobbin.",
+        accent: "#f3c669",
+        glow: "rgba(243, 198, 105, 0.55)",
+      }),
+      Object.freeze({
+        id: "lancet",
+        code: "II",
+        name: "Gothic Lancets",
+        shortName: "Lancets",
+        description: "Paired arched windows mirroring across each sector.",
+        accent: "#ef6f6c",
+        glow: "rgba(239, 111, 108, 0.52)",
+      }),
+      Object.freeze({
+        id: "medallion",
+        code: "III",
+        name: "Crown Medallions",
+        shortName: "Medallions",
+        description: "Jewel rose circles seated along the main symmetry axes.",
+        accent: "#4ecdc4",
+        glow: "rgba(78, 205, 196, 0.55)",
+      }),
+      Object.freeze({
+        id: "crown",
+        code: "IV",
+        name: "Outer Kites",
+        shortName: "Kites",
+        description: "Diamond filler panes framing the outer border.",
+        accent: "#9b72f2",
+        glow: "rgba(155, 114, 242, 0.52)",
+      }),
+    ]),
 
     // Architectural ring radii for the stained-glass rose window
     roseWindow: Object.freeze({

@@ -176,7 +176,12 @@
         this._drawDecorativeBorder(ctx, roseWindow);
 
         if (engineState.ui.showPuzzleGuides && !isTitleShowcase) {
-          this._drawPuzzleZoneIndicators(ctx, roseWindow, engineState.time);
+          this._drawPuzzleZoneIndicators(
+            ctx,
+            roseWindow,
+            engineState.time,
+            engineState.ui.activeZoneId
+          );
         }
 
         if (engineState.ui.showAxes) {
@@ -330,10 +335,12 @@
       const { panes } = roseWindow;
       const rw = Config.roseWindow;
       const time = engineState.time;
+      const activeZoneId = !isTitleShowcase ? engineState.ui.activeZoneId : null;
 
       for (let i = 0; i < panes.length; i++) {
         const pane = panes[i];
         const showLitGlass = isTitleShowcase || pane.role !== "target" || pane.currentColorId !== null;
+        const zoneDim = activeZoneId && pane.ring !== activeZoneId ? 0.34 : 1.0;
 
         ctx.save();
         if (showLitGlass) {
@@ -355,7 +362,7 @@
           grad.addColorStop(0.46, color.mid);
           grad.addColorStop(1, color.deep);
 
-          ctx.globalAlpha = shimmer;
+          ctx.globalAlpha = shimmer * zoneDim;
           ctx.fillStyle = grad;
           ctx.fill(pane.path);
 
@@ -378,7 +385,8 @@
             pane.shapeRadius * 5
           );
         } else {
-          // Frosted translucent puzzle slot awaiting bobbin thread color in Phase 3
+          // Frosted translucent puzzle slot awaiting bobbin thread color in later gameplay
+          ctx.globalAlpha = zoneDim;
           const slotGrad = ctx.createRadialGradient(
             pane.center.x,
             pane.center.y,
@@ -408,16 +416,21 @@
         ctx.restore();
 
         // Dark cathedral lead came border + thin warm highlight
+        const isZoneFocused = activeZoneId && pane.ring === activeZoneId;
+        const zoneMeta = isZoneFocused ? roseWindow.getZoneMeta(pane.ring) : null;
         ctx.save();
         ctx.strokeStyle = Config.palette.leadCame;
         ctx.lineWidth = pane.ring === "inner" ? rw.fineLeadWidth + 1.2 : rw.leadWidth;
         ctx.lineJoin = "round";
         ctx.stroke(pane.path);
 
-        ctx.strokeStyle = showLitGlass
-          ? "rgba(255, 244, 214, 0.18)"
-          : "rgba(232, 197, 118, 0.22)";
-        ctx.lineWidth = 0.9;
+        ctx.strokeStyle = isZoneFocused && zoneMeta
+          ? zoneMeta.accent
+          : showLitGlass
+            ? "rgba(255, 244, 214, 0.18)"
+            : "rgba(232, 197, 118, 0.22)";
+        ctx.lineWidth = isZoneFocused ? 1.8 : 0.9;
+        ctx.globalAlpha = isZoneFocused ? 0.85 : zoneDim;
         ctx.stroke(pane.path);
         ctx.restore();
       }
@@ -627,31 +640,48 @@
     }
 
     /**
-     * Draw subtle puzzle slot center pegs & dashed rings so players immediately spot fillable zones.
+     * Draw zone-coded dashed target rings & Roman numeral slot marks (I–IV).
      */
-    _drawPuzzleZoneIndicators(ctx, roseWindow, time) {
+    _drawPuzzleZoneIndicators(ctx, roseWindow, time, activeZoneId) {
       const pulse = 0.55 + 0.45 * Math.sin(time * 2.2);
 
       ctx.save();
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
       for (let i = 0; i < roseWindow.panes.length; i++) {
         const pane = roseWindow.panes[i];
         if (pane.role !== "target" || pane.currentColorId !== null) continue;
 
-        // Subtle dashed inner ring inside each unfilled target cell
+        const zone = roseWindow.getZoneMeta(pane.ring);
+        const isFocused = activeZoneId && pane.ring === activeZoneId;
+        const dim = activeZoneId && !isFocused ? 0.25 : 1.0;
+        const accent = zone ? zone.accent : Config.palette.brass;
+        const markerR = Math.min(10, Math.max(7, pane.shapeRadius * 0.52));
+
         ctx.save();
-        ctx.strokeStyle = `rgba(232, 197, 118, ${0.22 + pulse * 0.22})`;
-        ctx.lineWidth = 1;
-        ctx.setLineDash([3, 3]);
+        ctx.globalAlpha = dim * (0.62 + pulse * 0.34);
+
+        // Soft tinted disc behind the zone numeral
+        ctx.fillStyle = isFocused ? accent : "rgba(20, 16, 36, 0.55)";
         ctx.beginPath();
-        ctx.arc(pane.center.x, pane.center.y, Math.min(8, pane.shapeRadius * 0.44), 0, Math.PI * 2);
+        ctx.arc(pane.center.x, pane.center.y, markerR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Dashed zone-coded rim
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = isFocused ? 1.5 : 1;
+        ctx.setLineDash([2.5, 2.5]);
+        ctx.beginPath();
+        ctx.arc(pane.center.x, pane.center.y, markerR + 1.5, 0, Math.PI * 2);
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // Center loom pin dot
-        ctx.fillStyle = `rgba(142, 244, 234, ${0.38 + pulse * 0.3})`;
-        ctx.beginPath();
-        ctx.arc(pane.center.x, pane.center.y, 2, 0, Math.PI * 2);
-        ctx.fill();
+        // Roman numeral zone badge (I, II, III, IV)
+        if (zone) {
+          ctx.font = '700 8px Georgia, "Times New Roman", serif';
+          ctx.fillStyle = isFocused ? "#141024" : accent;
+          ctx.fillText(zone.code, pane.center.x, pane.center.y + 0.5);
+        }
         ctx.restore();
       }
       ctx.restore();
