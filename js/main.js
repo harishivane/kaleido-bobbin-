@@ -78,6 +78,7 @@
     const btnGuides = document.getElementById("btn-guides");
     const btnConnections = document.getElementById("btn-connections");
     const btnWind = document.getElementById("btn-wind");
+    const btnSound = document.getElementById("btn-sound");
     const btnDebug = document.getElementById("btn-debug");
 
     const renderer = new KB.Renderer(canvas, stageFrame);
@@ -422,6 +423,13 @@
     btnGuides.addEventListener("click", () => engine.togglePuzzleGuides());
     btnConnections.addEventListener("click", () => engine.toggleConnectionPoints());
     if (btnWind) btnWind.addEventListener("click", () => engine.toggleWind());
+    if (btnSound) {
+      btnSound.addEventListener("click", () => {
+        if (!engine.world.audio) return;
+        const muted = engine.world.audio.toggleMute();
+        btnSound.setAttribute("aria-pressed", String(!muted));
+      });
+    }
     btnDebug.addEventListener("click", () => engine.toggleDebug());
 
     KB.instance = { engine, renderer };

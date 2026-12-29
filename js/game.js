@@ -78,6 +78,7 @@
         wind: KB.WindSystem ? new KB.WindSystem() : null,
         energy: KB.SpoolEnergySystem ? new KB.SpoolEnergySystem() : null,
         levels: KB.LevelManager ? new KB.LevelManager() : null,
+        audio: KB.SoundEngine ? new KB.SoundEngine() : null,
         motes: this._createAmbientMotes(Config.kaleido.ambientMoteCount),
         entities: [],
         threads: [],
@@ -255,6 +256,7 @@
         this.ui.validationPulse = 1.0;
         this.ui.outcome = "victory";
         this.ui.failureMessage = "";
+        if (this.world.audio) this.world.audio.playVictory();
         this.setState(GameState.GAME_OVER);
       } else if (
         allowComplete &&
@@ -265,6 +267,7 @@
       ) {
         this.ui.outcome = "failure";
         this.ui.failureMessage = "Spool energy exhausted before symmetry was restored.";
+        if (this.world.audio) this.world.audio.playFailure();
         this.setState(GameState.GAME_OVER);
       }
       return report;
@@ -280,9 +283,11 @@
     rotateActiveBobbin(steps = 1, fine = false) {
       if (!this.world.bobbinSystem) return;
       if (this.world.energy && !this.world.energy.consume(Config.spoolEnergy.rotateCost, "rotate")) {
+        if (this.world.audio) this.world.audio.playError();
         this._emitUi();
         return;
       }
+      if (this.world.audio) this.world.audio.playRotate();
       this.world.bobbinSystem.rotateActive(steps, fine);
       this._runValidation(true);
       this._updateHoverPane();
@@ -881,9 +886,11 @@
       this.ui.selectedPaneId = hitPane ? hitPane.id : null;
       if (hitPane && bs) {
         if (this.world.energy && !this.world.energy.consume(Config.spoolEnergy.placeCost, "place")) {
+          if (this.world.audio) this.world.audio.playError();
           this._emitUi();
           return;
         }
+        if (this.world.audio) this.world.audio.playPlace();
         bs.selectBobbin(null);
         bs.placeOnPane(hitPane, this.world.roseWindow);
         this._runValidation(true);
