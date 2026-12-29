@@ -160,22 +160,23 @@
 
       const roseWindow = engineState.world.roseWindow;
       const isTitleShowcase = engineState.state === GameState.TITLE || engineState.state === GameState.BOOT;
+      const isVictory = engineState.state === GameState.GAME_OVER;
 
-      this._drawWindowBacklight(ctx, engineState.time);
+      this._drawWindowBacklight(ctx, engineState.time, isVictory);
       this._invokeCustomLayers("underlay", ctx, engineState);
 
       if (roseWindow) {
-        // Gentle slow rotation on Title showcase; locked upright during Playing for puzzle clarity
-        const windowAngle = isTitleShowcase ? engineState.kaleido.angle : 0;
+        // Gentle slow rotation on Title showcase & Victory celebration; upright during Playing
+        const windowAngle = isTitleShowcase ? engineState.kaleido.angle : isVictory ? engineState.kaleido.angle * 0.4 : 0;
         ctx.save();
         ctx.rotate(windowAngle);
 
         this._drawWindowBed(ctx);
-        this._drawStainedGlassPanes(ctx, roseWindow, engineState, isTitleShowcase);
+        this._drawStainedGlassPanes(ctx, roseWindow, engineState, isTitleShowcase || isVictory);
         this._drawInnerTraceryRings(ctx);
         this._drawDecorativeBorder(ctx, roseWindow);
 
-        if (engineState.ui.showPuzzleGuides && !isTitleShowcase) {
+        if (engineState.ui.showPuzzleGuides && !isTitleShowcase && !isVictory) {
           this._drawPuzzleZoneIndicators(
             ctx,
             roseWindow,
@@ -184,21 +185,33 @@
           );
         }
 
-        if (engineState.ui.showAxes) {
+        if (engineState.ui.showAxes && !isVictory) {
           this._drawSymmetryAxes(ctx, roseWindow, engineState, isTitleShowcase);
         }
 
-        if (!isTitleShowcase) {
+        // Phase 6: matched symmetry arcs, completed zone shimmer & validation ripple
+        const validationReport = engineState.world.validator ? engineState.world.validator.lastReport : null;
+        if (!isTitleShowcase && validationReport) {
+          this._drawValidationHighlights(ctx, roseWindow, validationReport, engineState);
+        }
+
+        if (!isTitleShowcase && !isVictory) {
           this._drawPaneInteractions(ctx, roseWindow, engineState);
         }
 
-        // Phase 4: connection-point sockets, placed shared bobbins, and mirrored ghost preview
+        // Phase 4/5: connection-point sockets, placed shared bobbins, and mirrored ghost preview
         const bobbinSystem = engineState.world.bobbinSystem;
         if (!isTitleShowcase && bobbinSystem) {
-          if (bobbinSystem.showConnectionPoints) {
+          if (bobbinSystem.showConnectionPoints && !isVictory) {
             this._drawPaneConnectionSockets(ctx, roseWindow, engineState);
           }
-          this._drawPlacedBobbins(ctx, roseWindow, bobbinSystem, engineState.time);
+          this._drawPlacedBobbins(
+            ctx,
+            roseWindow,
+            bobbinSystem,
+            engineState.time,
+            validationReport
+          );
           const showPreview =
             engineState.state === GameState.PLAYING &&
             !engineState.ui.showInstructions &&
@@ -302,19 +315,19 @@
     /**
      * Warm sunlit cathedral aura radiating softly behind the rose window.
      */
-    _drawWindowBacklight(ctx, time) {
+    _drawWindowBacklight(ctx, time, isVictory = false) {
       const outer = Config.roseWindow.frameOuter;
-      const pulse = 1 + Math.sin(time * 0.9) * 0.03;
+      const pulse = 1 + Math.sin(time * (isVictory ? 1.8 : 0.9)) * (isVictory ? 0.06 : 0.03);
 
       ctx.save();
-      const glow = ctx.createRadialGradient(0, 0, outer * 0.2, 0, 0, outer * 1.26 * pulse);
-      glow.addColorStop(0, "rgba(249, 227, 168, 0.14)");
-      glow.addColorStop(0.55, "rgba(155, 114, 242, 0.1)");
-      glow.addColorStop(0.84, "rgba(78, 205, 196, 0.05)");
+      const glow = ctx.createRadialGradient(0, 0, outer * 0.2, 0, 0, outer * (isVictory ? 1.42 : 1.26) * pulse);
+      glow.addColorStop(0, isVictory ? "rgba(255, 232, 148, 0.3)" : "rgba(249, 227, 168, 0.14)");
+      glow.addColorStop(0.55, isVictory ? "rgba(78, 205, 196, 0.18)" : "rgba(155, 114, 242, 0.1)");
+      glow.addColorStop(0.84, isVictory ? "rgba(239, 111, 108, 0.1)" : "rgba(78, 205, 196, 0.05)");
       glow.addColorStop(1, "rgba(0, 0, 0, 0)");
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(0, 0, outer * 1.26 * pulse, 0, Math.PI * 2);
+      ctx.arc(0, 0, outer * (isVictory ? 1.42 : 1.26) * pulse, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
       this.stats.drawCalls++;
@@ -892,9 +905,111 @@
     }
 
     /**
-     * Draw all user-placed shared bobbins and silk link lines between mirrored pairs.
+     * Phase 6: Highlight matched symmetry arcs, completed zone rings, and validation sweep pulse.
      */
-    _drawPlacedBobbins(ctx, roseWindow, bobbinSystem, time) {
+    _drawValidationHighlights(ctx, roseWindow, report, engineState) {
+      const time = engineState.time;
+      const rw = Config.roseWindow;
+      const pulse = 0.55 + 0.45 * Math.sin(time * 2.6);
+
+      ctx.save();
+
+      // Completed zone gilded shimmer halos
+      if (report.completedZones && report.completedZones.length > 0) {
+        const ringRadii = {
+          inner: (rw.innerInner + rw.innerOuter) / 2,
+          lancet: (rw.lancetInner + rw.lancetOuter) / 2,
+          medallion: (rw.crownInner + rw.crownOuter) / 2,
+          crown: (rw.crownInner + rw.crownOuter) / 2,
+        };
+        report.completedZones.forEach((zoneId) => {
+          const meta = roseWindow.getZoneMeta(zoneId);
+          const r = ringRadii[zoneId];
+          if (!r) return;
+          ctx.save();
+          ctx.strokeStyle = meta ? meta.accent : "#f9e3a8";
+          ctx.globalAlpha = 0.18 + pulse * 0.18;
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        });
+      }
+
+      // Shimmering symmetry arcs linking matched target slots to their mirror source panes
+      const pairs = report.matchedPairs || [];
+      for (let i = 0; i < pairs.length; i++) {
+        const pair = pairs[i];
+        const color = roseWindow.getColorSpec(pair.colorId);
+        const midX = 0;
+        const midY = pair.from.y - 12 * Math.sign(pair.from.y || -1);
+
+        ctx.save();
+        ctx.strokeStyle = color.core;
+        ctx.globalAlpha = 0.24 + pulse * 0.16;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(pair.from.x, pair.from.y);
+        ctx.quadraticCurveTo(midX, midY, pair.to.x, pair.to.y);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Highlight validation status outlines on target slots
+      const slots = report.slots || [];
+      for (let i = 0; i < slots.length; i++) {
+        const slot = slots[i];
+        if (slot.status === "empty") continue;
+        const pane = roseWindow.getPaneById(slot.paneId);
+        if (!pane) continue;
+
+        ctx.save();
+        if (slot.status === "matched") {
+          ctx.strokeStyle = "#4ecdc4";
+          ctx.lineWidth = 2.2;
+          ctx.globalAlpha = 0.55 + pulse * 0.35;
+          ctx.stroke(pane.path);
+        } else if (slot.status === "misaligned") {
+          ctx.strokeStyle = "#f3c669";
+          ctx.lineWidth = 2.4;
+          ctx.setLineDash([5, 4]);
+          ctx.globalAlpha = 0.72 + pulse * 0.26;
+          ctx.stroke(pane.path);
+          ctx.setLineDash([]);
+        } else if (slot.status === "mismatch") {
+          ctx.strokeStyle = "#ef6f6c";
+          ctx.lineWidth = 2.5;
+          ctx.setLineDash([3, 3]);
+          ctx.globalAlpha = 0.75 + pulse * 0.24;
+          ctx.stroke(pane.path);
+          ctx.setLineDash([]);
+        }
+        ctx.restore();
+      }
+
+      // Outward gold validation sweep ripple triggered by V / Check button
+      if (engineState.ui.validationPulse > 0) {
+        const t = 1 - engineState.ui.validationPulse;
+        const rippleR = rw.oculusRadius + t * (rw.frameOuter - rw.oculusRadius + 24);
+        ctx.save();
+        ctx.strokeStyle = report.complete ? "#8ef4ea" : "#f9e3a8";
+        ctx.globalAlpha = engineState.ui.validationPulse * 0.85;
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, rippleR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.restore();
+      this.stats.drawCalls++;
+    }
+
+    /**
+     * Draw all user-placed shared bobbins, validation diagnostics, and silk link lines.
+     */
+    _drawPlacedBobbins(ctx, roseWindow, bobbinSystem, time, validationReport = null) {
       const list = bobbinSystem.placedBobbins;
       if (!list.length) return;
 
@@ -973,6 +1088,50 @@
           dragged: isDragged,
           showPins: bobbinSystem.showConnectionPoints,
         });
+
+        // Phase 6 per-bobbin alignment badge / rotation correction arc
+        const vStatus = validationReport ? validationReport.bobbinStatusById.get(b.id) : null;
+        if (vStatus && vStatus.status === "matched") {
+          ctx.save();
+          ctx.fillStyle = "#8ef4ea";
+          ctx.strokeStyle = "#0e0a1a";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(b.x + b.radius * 0.56, b.y - b.radius * 0.56, 4.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        } else if (vStatus && vStatus.status === "misaligned") {
+          ctx.save();
+          const pulse = 0.65 + 0.35 * Math.sin(time * 5);
+          ctx.strokeStyle = `rgba(243, 198, 105, ${pulse})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, b.radius + 5, -Math.PI * 0.7, Math.PI * 0.15);
+          ctx.stroke();
+          ctx.restore();
+        } else if (vStatus && vStatus.status === "mismatch") {
+          ctx.save();
+          const pulse = 0.65 + 0.35 * Math.sin(time * 5.2);
+          const bx = b.x + b.radius * 0.58;
+          const by = b.y - b.radius * 0.58;
+          ctx.fillStyle = `rgba(239, 111, 108, ${pulse})`;
+          ctx.strokeStyle = "#0e0a1a";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(bx, by, 5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.strokeStyle = "#fff";
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(bx - 2.2, by - 2.2);
+          ctx.lineTo(bx + 2.2, by + 2.2);
+          ctx.moveTo(bx + 2.2, by - 2.2);
+          ctx.lineTo(bx - 2.2, by + 2.2);
+          ctx.stroke();
+          ctx.restore();
+        }
       }
       this.stats.drawCalls += list.length;
     }
@@ -1181,7 +1340,7 @@
       const padding = 14;
       const rw = engineState.world.roseWindow;
       const bs = engineState.world.bobbinSystem;
-      const summary = rw ? rw.getSummary() : { total: 0, source: 0, target: 0, axes: 0 };
+      const vr = engineState.world.validator ? engineState.world.validator.lastReport : null;
       const bSummary = bs ? bs.getSummary() : { placedCount: 0, activeShapeId: "-", activeAngleDeg: 0, activeMatches: 0 };
       const hovered = rw && engineState.ui.hoveredPaneId
         ? rw.getPaneById(engineState.ui.hoveredPaneId)
@@ -1191,10 +1350,10 @@
         `STATE   : ${engineState.state}`,
         `FPS     : ${engineState.metrics.fps.toFixed(1)}`,
         `RENDER  : ${this.stats.lastRenderMs.toFixed(2)} ms`,
+        `VALID   : ${vr ? `${vr.matchedCount}/${vr.totalTargets} (${vr.percent}%)` : "-"}`,
+        `ISSUES  : ${vr ? `ALIGN ${vr.misalignedCount} | ERR ${vr.mismatchCount}` : "-"}`,
         `BOBBIN  : ${bSummary.activeShapeId} @ ${bSummary.activeAngleDeg}° (${bSummary.controlMode})`,
-        `POS     : ${bSummary.posX}, ${bSummary.posY}`,
         `PLACED  : ${bSummary.placedCount} | LINKS: ${bSummary.activeMatches}`,
-        `SELECTED: ${bSummary.selectedBobbinId || "none"}`,
         `HOVER   : ${hovered ? `${hovered.id} [${hovered.role}]` : "none"}`,
         `DRAWS   : ${this.stats.drawCalls}`,
       ];

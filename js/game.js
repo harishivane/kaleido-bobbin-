@@ -44,7 +44,7 @@
         pulse: 0,
       };
 
-      // Phase 2/3 interactive UI, instructions & puzzle-area state
+      // Phase 2/3/6 interactive UI, instructions, puzzle-area & validation state
       this.ui = {
         showAxes: Config.kaleido.showAxesByDefault,
         showPuzzleGuides: Config.kaleido.showPuzzleGuidesByDefault,
@@ -52,7 +52,9 @@
         activeZoneId: null,
         hoveredPaneId: null,
         selectedPaneId: null,
+        validationPulse: 0,
       };
+      this.sessionElapsed = 0;
 
       this.input = {
         keys: new Set(),
@@ -69,6 +71,7 @@
       this.world = {
         roseWindow: KB.RoseWindow ? new KB.RoseWindow(Config.kaleido.segments) : null,
         bobbinSystem: KB.BobbinSystem ? new KB.BobbinSystem() : null,
+        validator: KB.SymmetryValidator ? new KB.SymmetryValidator() : null,
         motes: this._createAmbientMotes(Config.kaleido.ambientMoteCount),
         entities: [],
         threads: [],
@@ -101,6 +104,7 @@
 
     init() {
       this._attachEvents();
+      this._runValidation(false);
       this.setState(GameState.TITLE);
       this._emitHud();
       this._emitUi();
@@ -163,6 +167,8 @@
       this.ui.activeZoneId = null;
       this.ui.hoveredPaneId = null;
       this.ui.selectedPaneId = null;
+      this.ui.validationPulse = 0;
+      this.sessionElapsed = 0;
       this.world.entities.length = 0;
       this.world.threads.length = 0;
       this.world.particles.length = 0;
@@ -172,8 +178,32 @@
       if (this.world.bobbinSystem) {
         this.world.bobbinSystem.reset();
       }
+      this._runValidation(false);
       this._emitHud();
       this._emitUi();
+    }
+
+    triggerValidationPulse() {
+      this.ui.validationPulse = 1.0;
+      this._runValidation(true);
+      this._emitUi();
+    }
+
+    _runValidation(allowComplete = true) {
+      if (!this.world.validator) return null;
+      const report = this.world.validator.validate(
+        this.world.roseWindow,
+        this.world.bobbinSystem
+      );
+      if (this.hud.score !== report.score) {
+        this.hud.score = report.score;
+        this._emitHud();
+      }
+      if (allowComplete && report.complete && this.state === GameState.PLAYING) {
+        this.ui.validationPulse = 1.0;
+        this.setState(GameState.GAME_OVER);
+      }
+      return report;
     }
 
     selectBobbinShape(shapeId) {
@@ -186,6 +216,7 @@
     rotateActiveBobbin(steps = 1, fine = false) {
       if (!this.world.bobbinSystem) return;
       this.world.bobbinSystem.rotateActive(steps, fine);
+      this._runValidation(true);
       this._updateHoverPane();
       this._emitUi();
     }
@@ -200,6 +231,7 @@
         bs.beginDrag(bs.selectedBobbinId, bs.cursorPos.x, bs.cursorPos.y);
         bs.endDrag(rw);
         bs.selectBobbin(null);
+        this._runValidation(true);
         this._emitUi();
         return;
       }
@@ -210,6 +242,7 @@
       } else {
         bs.placeAtPosition(bs.cursorPos.x, bs.cursorPos.y, rw);
       }
+      this._runValidation(true);
       this._emitUi();
     }
 
@@ -217,6 +250,7 @@
       const bs = this.world.bobbinSystem;
       if (!bs || !bs.selectedBobbinId) return;
       bs.removeBobbin(bs.selectedBobbinId, this.world.roseWindow);
+      this._runValidation(false);
       this._emitUi();
     }
 
@@ -230,6 +264,7 @@
     cycleBobbinColor(delta = 1) {
       if (!this.world.bobbinSystem) return;
       this.world.bobbinSystem.cycleColor(delta);
+      this._runValidation(true);
       this._emitUi();
     }
 
@@ -345,6 +380,14 @@
 
       this.time += dt;
 
+      if (this.state === GameState.PLAYING && !this.ui.showInstructions) {
+        this.sessionElapsed += dt;
+      }
+
+      if (this.ui.validationPulse > 0) {
+        this.ui.validationPulse = Math.max(0, this.ui.validationPulse - dt * 1.15);
+      }
+
       const speed =
         this.state === GameState.PLAYING
           ? Config.kaleido.playingRotationSpeed
@@ -382,6 +425,9 @@
               : null;
             this.ui.hoveredPaneId = hitPane ? hitPane.id : null;
             bs.updateAlignment(bs.cursorPos.x, bs.cursorPos.y, this.world.roseWindow, hitPane);
+            if (bs.selectedBobbinId) {
+              this._runValidation(false);
+            }
           }
         }
 
@@ -433,8 +479,18 @@
     _emitUi() {
       const rw = this.world.roseWindow;
       const bs = this.world.bobbinSystem;
+      const v = this.world.validator ? this.world.validator.lastReport : null;
       const activeId = this.ui.hoveredPaneId || this.ui.selectedPaneId;
       const activePane = rw && activeId ? rw.getPaneById(activeId) : null;
+      const selectedBobbin = bs ? bs.getSelectedBobbin() : null;
+      const selectedStatus =
+        selectedBobbin && this.world.validator
+          ? this.world.validator.getBobbinStatus(selectedBobbin.id)
+          : null;
+      const activeSlotStatus =
+        activePane && this.world.validator
+          ? this.world.validator.getSlotStatus(activePane.id)
+          : null;
       this.listeners.uiChange.forEach((cb) =>
         cb({
           ...this.ui,
@@ -445,6 +501,10 @@
           bobbinSummary: bs ? bs.getSummary() : null,
           showConnectionPoints: bs ? bs.showConnectionPoints : false,
           activeBobbinColorId: bs ? bs.getActiveTemplate().colorId : null,
+          validation: v,
+          selectedStatus,
+          activeSlotStatus,
+          sessionElapsed: this.sessionElapsed,
         })
       );
     }
@@ -588,6 +648,8 @@
         this.toggleConnectionPoints();
       } else if (key === "m") {
         this.toggleBobbinMirror();
+      } else if (key === "v" && this.state === GameState.PLAYING) {
+        this.triggerValidationPulse();
       } else if (key === "q" && this.state === GameState.PLAYING) {
         this.rotateActiveBobbin(-1, event.shiftKey);
       } else if (key === "e" && this.state === GameState.PLAYING) {
@@ -672,6 +734,7 @@
         } else if (hitPane && bs) {
           bs.removeByPane(hitPane.id, this.world.roseWindow);
         }
+        this._runValidation(false);
         this._emitUi();
         return;
       }
@@ -689,6 +752,7 @@
       if (hitPane && bs) {
         bs.selectBobbin(null);
         bs.placeOnPane(hitPane, this.world.roseWindow);
+        this._runValidation(true);
       } else if (bs) {
         bs.selectBobbin(null);
       }
@@ -700,6 +764,7 @@
       const bs = this.world.bobbinSystem;
       if (bs && bs.draggingBobbinId) {
         bs.endDrag(this.world.roseWindow);
+        this._runValidation(true);
         this._emitUi();
       }
     }

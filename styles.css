@@ -340,6 +340,122 @@ body {
   background: rgba(232, 197, 118, 0.1);
 }
 
+/* Phase 6 validation status strip & zone completion */
+.zone-chip[data-complete="true"] {
+  border-color: rgba(78, 205, 196, 0.65);
+  background: rgba(78, 205, 196, 0.1);
+}
+
+.zone-chip[data-complete="true"] .zone-chip-count {
+  color: #8ef4ea;
+  font-weight: 700;
+}
+
+.validation-strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(232, 197, 118, 0.16);
+}
+
+.val-stat {
+  display: grid;
+  justify-items: center;
+  padding: 5px 3px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.val-num {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.val-lbl {
+  font-size: 0.6rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.val-ok .val-num {
+  color: #4ecdc4;
+}
+
+.val-warn .val-num {
+  color: #f3c669;
+}
+
+.val-err .val-num {
+  color: #ef6f6c;
+}
+
+.zones-check-btn {
+  width: 100%;
+  margin-top: 7px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(78, 205, 196, 0.42);
+  background: rgba(78, 205, 196, 0.1);
+  color: #8ef4ea;
+  font-family: var(--font-ui);
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.zones-check-btn:hover {
+  border-color: #8ef4ea;
+  background: rgba(78, 205, 196, 0.18);
+}
+
+/* Victory / Symmetry Complete card */
+.victory-card {
+  width: min(100%, 440px);
+  padding: 30px 28px 26px;
+}
+
+.victory-title {
+  font-size: clamp(1.85rem, 4.5vw, 2.35rem);
+}
+
+.victory-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin: 18px 0 22px;
+}
+
+.victory-stat {
+  display: grid;
+  gap: 3px;
+  padding: 12px 8px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(232, 197, 118, 0.22);
+}
+
+.victory-label {
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.victory-value {
+  font-family: var(--font-mono);
+  font-size: 1.08rem;
+  font-weight: 700;
+  color: var(--ink-ivory);
+}
+
 /* Title screen enhancements */
 .overlay-title {
   background: radial-gradient(circle at center, rgba(18, 13, 34, 0.06), rgba(9, 7, 19, 0.48));

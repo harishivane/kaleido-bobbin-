@@ -15,6 +15,18 @@
     const overlayTitle = document.getElementById("overlay-title");
     const overlayInstructions = document.getElementById("overlay-instructions");
     const overlayPause = document.getElementById("overlay-pause");
+    const overlayVictory = document.getElementById("overlay-victory");
+
+    const valMatched = document.getElementById("val-matched");
+    const valMisaligned = document.getElementById("val-misaligned");
+    const valMismatch = document.getElementById("val-mismatch");
+    const btnCheckSymmetry = document.getElementById("btn-check-symmetry");
+
+    const victoryScore = document.getElementById("victory-score");
+    const victoryMatched = document.getElementById("victory-matched");
+    const victoryTime = document.getElementById("victory-time");
+    const btnPlayAgain = document.getElementById("btn-play-again");
+    const btnVictoryTitle = document.getElementById("btn-victory-title");
 
     const hudScore = document.getElementById("hud-score");
     const hudLevel = document.getElementById("hud-level");
@@ -161,6 +173,7 @@
       overlayInstructions.hidden = !helpOpen;
       overlayTitle.hidden = helpOpen || state !== GameState.TITLE;
       overlayPause.hidden = helpOpen || state !== GameState.PAUSED;
+      overlayVictory.hidden = helpOpen || state !== GameState.GAME_OVER;
 
       zonesPanel.hidden = helpOpen || state !== GameState.PLAYING;
       bobbinsPanel.hidden = helpOpen || state !== GameState.PLAYING;
@@ -169,6 +182,13 @@
       const inSession = state === GameState.PLAYING || state === GameState.PAUSED;
       btnInstructionsPlay.hidden = inSession;
       btnInstructionsBack.textContent = inSession ? "Back to Game" : "Back";
+    }
+
+    function formatTime(totalSec) {
+      const s = Math.max(0, Math.floor(totalSec || 0));
+      const m = Math.floor(s / 60);
+      const rem = s % 60;
+      return `${String(m).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
     }
 
     engine.on("hudChange", (hud) => {
@@ -191,6 +211,12 @@
       const inSession = state === GameState.PLAYING || state === GameState.PAUSED;
       btnPause.hidden = !inSession;
       btnPauseIcon.innerHTML = state === GameState.PAUSED ? "&#9654;" : "&#10074;&#10074;";
+      if (state === GameState.GAME_OVER && engine.world.validator) {
+        const vr = engine.world.validator.lastReport;
+        victoryScore.textContent = String(vr.score);
+        victoryMatched.textContent = `${vr.matchedCount}/${vr.totalTargets}`;
+        victoryTime.textContent = formatTime(engine.sessionElapsed);
+      }
       syncOverlays();
     });
 
@@ -201,14 +227,22 @@
       btnDebug.setAttribute("aria-pressed", String(ui.showDebug));
       syncOverlays();
 
-      if (ui.summary) {
+      const vr = ui.validation;
+      if (vr) {
+        zonesTotalProgress.textContent = `${vr.matchedCount}/${vr.totalTargets}`;
+        valMatched.textContent = String(vr.matchedCount);
+        valMisaligned.textContent = String(vr.misalignedCount);
+        valMismatch.textContent = String(vr.mismatchCount);
+      } else if (ui.summary) {
         zonesTotalProgress.textContent = `${ui.summary.filled}/${ui.summary.target}`;
       }
       (ui.zoneStats || []).forEach((stat) => {
         const entry = zoneChips.get(stat.id);
         if (!entry) return;
+        const zoneDone = vr && vr.completedZones.includes(stat.id);
         entry.chip.setAttribute("aria-pressed", String(ui.activeZoneId === stat.id));
-        entry.count.textContent = `${stat.filled}/${stat.target}`;
+        entry.chip.dataset.complete = zoneDone ? "true" : "false";
+        entry.count.textContent = zoneDone ? "✓" : `${stat.filled}/${stat.target}`;
       });
       btnClearZone.hidden = !ui.activeZoneId;
 
@@ -233,27 +267,53 @@
         });
       }
 
-      // Bottom inspector status pill
+      // Bottom inspector status pill (prioritizes validation feedback!)
       const rw = engine.world.roseWindow;
       const bSum = ui.bobbinSummary;
       if (bSum && bSum.selectedBobbinId) {
-        zoneDot.style.background = "#f9e3a8";
-        zoneDot.style.boxShadow = "0 0 8px rgba(249, 227, 168, 0.85)";
-        zoneText.textContent = `Selected ${bSum.activeShapeId} @ ${bSum.activeAngleDeg}° · Pos (${bSum.posX}, ${bSum.posY}) · Drag or WASD/Arrows · Q/E rotate · Del remove`;
+        const sStat = ui.selectedStatus;
+        const badgeColor =
+          sStat && sStat.status === "matched"
+            ? "#4ecdc4"
+            : sStat && sStat.status === "misaligned"
+              ? "#f3c669"
+              : sStat && sStat.status === "mismatch"
+                ? "#ef6f6c"
+                : "#f9e3a8";
+        const diag = sStat ? ` · ${sStat.hint}` : "";
+        zoneDot.style.background = badgeColor;
+        zoneDot.style.boxShadow = `0 0 8px ${badgeColor}`;
+        zoneText.textContent = `Selected ${bSum.activeShapeId} @ ${bSum.activeAngleDeg}°${diag}`;
       } else if (ui.activePane && rw) {
         const p = ui.activePane;
         const zone = rw.getZoneMeta(p.ring);
+        const slotStat = ui.activeSlotStatus;
         const roleLabel =
           p.role === "source"
             ? "Template"
             : p.role === "target"
               ? "Puzzle Slot"
               : "Keystone";
-        const linksInfo = bSum && bSum.activeMatches > 0 ? ` · ${bSum.activeMatches} links` : "";
+        const diag =
+          slotStat && slotStat.status !== "empty"
+            ? ` · ${slotStat.status.toUpperCase()}: ${slotStat.hint}`
+            : bSum && bSum.activeMatches > 0
+              ? ` · ${bSum.activeMatches} links`
+              : "";
         const zonePrefix = zone ? `Zone ${zone.code} · ` : "";
-        zoneDot.style.background = zone ? zone.accent : "#4ecdc4";
-        zoneDot.style.boxShadow = zone ? `0 0 8px ${zone.glow}` : "0 0 8px rgba(78, 205, 196, 0.85)";
-        zoneText.textContent = `${zonePrefix}${p.label} · ${roleLabel}${linksInfo} · Click/Space to place`;
+        const dotColor =
+          slotStat && slotStat.status === "matched"
+            ? "#4ecdc4"
+            : slotStat && slotStat.status === "misaligned"
+              ? "#f3c669"
+              : slotStat && slotStat.status === "mismatch"
+                ? "#ef6f6c"
+                : zone
+                  ? zone.accent
+                  : "#4ecdc4";
+        zoneDot.style.background = dotColor;
+        zoneDot.style.boxShadow = `0 0 8px ${dotColor}`;
+        zoneText.textContent = `${zonePrefix}${p.label} · ${roleLabel}${diag}`;
       } else if (ui.activeZoneId && rw) {
         const zone = rw.getZoneMeta(ui.activeZoneId);
         zoneDot.style.background = zone ? zone.accent : "#4ecdc4";
@@ -282,6 +342,9 @@
     btnBobbinColor.addEventListener("click", () => engine.cycleBobbinColor(1));
     btnToggleMirror.addEventListener("click", () => engine.toggleBobbinMirror());
     btnTogglePins.addEventListener("click", () => engine.toggleConnectionPoints());
+    btnCheckSymmetry.addEventListener("click", () => engine.triggerValidationPulse());
+    btnPlayAgain.addEventListener("click", () => engine.startGame());
+    btnVictoryTitle.addEventListener("click", () => engine.returnToTitle());
 
     overlayInstructions.addEventListener("click", (event) => {
       if (event.target === overlayInstructions) {

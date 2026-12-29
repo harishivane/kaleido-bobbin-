@@ -108,6 +108,23 @@
         <div class="zones-list" id="zones-list" role="group" aria-label="Filter puzzle zone">
           <!-- Populated dynamically from Config.puzzleZones -->
         </div>
+        <div class="validation-strip" aria-label="Symmetry validation status">
+          <div class="val-stat val-ok" title="Matched positions">
+            <span class="val-num" id="val-matched">0</span>
+            <span class="val-lbl">Match</span>
+          </div>
+          <div class="val-stat val-warn" title="Incorrect rotation or centering">
+            <span class="val-num" id="val-misaligned">0</span>
+            <span class="val-lbl">Align</span>
+          </div>
+          <div class="val-stat val-err" title="Wrong shape or jewel color">
+            <span class="val-num" id="val-mismatch">0</span>
+            <span class="val-lbl">Wrong</span>
+          </div>
+        </div>
+        <button type="button" class="zones-check-btn" id="btn-check-symmetry" title="Run symmetry check ripple (V)">
+          Check Symmetry (V)
+        </button>
         <button type="button" class="zones-clear-btn" id="btn-clear-zone" hidden>
           Show All Rings
         </button>
@@ -284,6 +301,7 @@
             <span><kbd>Shift</kbd> Fine Move / Rotate</span>
             <span><kbd>Q</kbd>/<kbd>E</kbd> Rotate</span>
             <span><kbd>Space</kbd> Place / Snap</span>
+            <span><kbd>V</kbd> Check Symmetry</span>
             <span><kbd>1</kbd>–<kbd>5</kbd> Shapes</span>
             <span><kbd>[</kbd>/<kbd>]</kbd> Color</span>
             <span><kbd>Tab</kbd> Next Bobbin</span>
@@ -293,7 +311,6 @@
             <span><kbd>X</kbd> Axes</span>
             <span><kbd>G</kbd> Guides</span>
             <span><kbd>P</kbd> Pause</span>
-            <span><kbd>R</kbd> Reset</span>
           </div>
 
           <div class="overlay-actions modal-actions">
@@ -301,6 +318,37 @@
             <button type="button" class="primary-btn" id="btn-instructions-play">
               <span aria-hidden="true">&#9654;</span> Play Now
             </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Victory / Symmetry Complete overlay (Phase 6) -->
+      <section class="overlay overlay-dim" id="overlay-victory" role="dialog" aria-modal="true" aria-labelledby="victory-title" hidden>
+        <div class="overlay-card victory-card">
+          <p class="eyebrow">Rose Window Restored</p>
+          <h2 id="victory-title" class="game-title victory-title">Symmetry Complete</h2>
+          <div class="title-divider" aria-hidden="true">
+            <span></span>
+            <i>&#10022;</i>
+            <span></span>
+          </div>
+          <div class="victory-stats">
+            <div class="victory-stat">
+              <span class="victory-label">Score</span>
+              <span class="victory-value" id="victory-score">0</span>
+            </div>
+            <div class="victory-stat">
+              <span class="victory-label">Matched</span>
+              <span class="victory-value" id="victory-matched">19/19</span>
+            </div>
+            <div class="victory-stat">
+              <span class="victory-label">Time</span>
+              <span class="victory-value" id="victory-time">00:00</span>
+            </div>
+          </div>
+          <div class="overlay-actions">
+            <button type="button" class="primary-btn btn-lg" id="btn-play-again">Play Again</button>
+            <button type="button" class="secondary-btn btn-lg" id="btn-victory-title">Title</button>
           </div>
         </div>
       </section>
@@ -332,6 +380,7 @@
   <script src="js/config.js" defer></script>
   <script src="js/rose-window.js" defer></script>
   <script src="js/bobbins.js" defer></script>
+  <script src="js/validator.js" defer></script>
   <script src="js/renderer.js" defer></script>
   <script src="js/game.js" defer></script>
   <script src="js/main.js" defer></script>
