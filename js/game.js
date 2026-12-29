@@ -72,6 +72,7 @@
         roseWindow: KB.RoseWindow ? new KB.RoseWindow(Config.kaleido.segments) : null,
         bobbinSystem: KB.BobbinSystem ? new KB.BobbinSystem() : null,
         validator: KB.SymmetryValidator ? new KB.SymmetryValidator() : null,
+        wind: KB.WindSystem ? new KB.WindSystem() : null,
         motes: this._createAmbientMotes(Config.kaleido.ambientMoteCount),
         entities: [],
         threads: [],
@@ -178,6 +179,9 @@
       if (this.world.bobbinSystem) {
         this.world.bobbinSystem.reset();
       }
+      if (this.world.wind) {
+        this.world.wind.reset();
+      }
       this._runValidation(false);
       this._emitHud();
       this._emitUi();
@@ -281,6 +285,19 @@
       const shown = this.world.bobbinSystem.toggleConnectionPoints();
       this._emitUi();
       return shown;
+    }
+
+    toggleWind() {
+      if (!this.world.wind) return false;
+      const enabled = this.world.wind.toggle();
+      this._emitUi();
+      return enabled;
+    }
+
+    rotateWindDirection(deltaRad) {
+      if (!this.world.wind) return;
+      this.world.wind.rotateDirection(deltaRad);
+      this._emitUi();
     }
 
     openInstructions() {
@@ -433,6 +450,10 @@
 
         bs.update(dt);
 
+        if (this.world.wind && this.state === GameState.PLAYING && !this.ui.showInstructions) {
+          this.world.wind.update(dt, bs);
+        }
+
         if (this.state === GameState.PLAYING && (this.input.pointer.inside || bs.controlMode === "keyboard")) {
           const px = bs.controlMode === "keyboard" ? bs.cursorPos.x : this.input.pointer.worldX;
           const py = bs.controlMode === "keyboard" ? bs.cursorPos.y : this.input.pointer.worldY;
@@ -505,6 +526,7 @@
           selectedStatus,
           activeSlotStatus,
           sessionElapsed: this.sessionElapsed,
+          windSummary: this.world.wind ? this.world.wind.getSummary() : null,
         })
       );
     }
@@ -650,6 +672,12 @@
         this.toggleBobbinMirror();
       } else if (key === "v" && this.state === GameState.PLAYING) {
         this.triggerValidationPulse();
+      } else if (key === "f") {
+        this.toggleWind();
+      } else if (key === "," && this.state === GameState.PLAYING) {
+        this.rotateWindDirection(-Math.PI / 12);
+      } else if (key === "." && this.state === GameState.PLAYING) {
+        this.rotateWindDirection(Math.PI / 12);
       } else if (key === "q" && this.state === GameState.PLAYING) {
         this.rotateActiveBobbin(-1, event.shiftKey);
       } else if (key === "e" && this.state === GameState.PLAYING) {

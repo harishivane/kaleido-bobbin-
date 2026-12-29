@@ -226,8 +226,15 @@
       }
 
       this._drawAmbientMotes(ctx, engineState);
+      if (engineState.world.wind && !isTitleShowcase) {
+        this._drawWindStreaks(ctx, engineState.world.wind);
+      }
       this._invokeCustomLayers("entities", ctx, engineState);
       this._drawCenterBobbin(ctx, engineState);
+
+      if (engineState.world.wind && !isTitleShowcase) {
+        this._drawWindVane(ctx, engineState.world.wind);
+      }
 
       const bs = engineState.world.bobbinSystem;
       const hoveringPlaced = bs && (bs.hoveredBobbinId || bs.draggingBobbinId);
@@ -1205,6 +1212,90 @@
       this.stats.drawCalls += 2;
     }
 
+    _drawWindStreaks(ctx, wind) {
+      if (!wind.enabled) return;
+      const cos = Math.cos(wind.angle);
+      const sin = Math.sin(wind.angle);
+
+      ctx.save();
+      ctx.lineCap = "round";
+      for (let i = 0; i < wind.streaks.length; i++) {
+        const s = wind.streaks[i];
+        ctx.strokeStyle = `rgba(142, 244, 234, ${s.alpha * Math.min(1, wind.effectiveStrength)})`;
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.moveTo(s.x, s.y);
+        ctx.lineTo(s.x - cos * s.length, s.y - sin * s.length);
+        ctx.stroke();
+      }
+      ctx.restore();
+      this.stats.drawCalls++;
+    }
+
+    /**
+     * Brass & teal Wind Direction Vane displayed on the upper-right arena rim.
+     */
+    _drawWindVane(ctx, wind) {
+      const vx = 258;
+      const vy = -258;
+      const r = 24;
+
+      ctx.save();
+      ctx.translate(vx, vy);
+
+      // Outer compass bezel
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(16, 12, 30, 0.78)";
+      ctx.fill();
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = wind.enabled ? "rgba(142, 244, 234, 0.65)" : "rgba(232, 197, 118, 0.3)";
+      ctx.stroke();
+
+      // Strength arc
+      if (wind.enabled) {
+        ctx.beginPath();
+        ctx.arc(0, 0, r - 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, wind.effectiveStrength));
+        ctx.strokeStyle = "rgba(249, 227, 168, 0.7)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      // Rotating wind arrow
+      ctx.save();
+      ctx.rotate(wind.angle);
+      ctx.strokeStyle = wind.enabled ? "#8ef4ea" : "rgba(191, 182, 212, 0.45)";
+      ctx.fillStyle = wind.enabled ? "#8ef4ea" : "rgba(191, 182, 212, 0.45)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-11, 0);
+      ctx.lineTo(10, 0);
+      ctx.stroke();
+
+      // Arrowhead
+      ctx.beginPath();
+      ctx.moveTo(13, 0);
+      ctx.lineTo(5, -4.5);
+      ctx.lineTo(5, 4.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // Label below vane
+      ctx.font = '700 9px "Cascadia Code", "Consolas", monospace';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      ctx.fillStyle = wind.enabled ? "#8ef4ea" : "rgba(191, 182, 212, 0.6)";
+      ctx.fillText(
+        wind.enabled ? `WIND ${wind.getDirectionDegrees()}°` : "WIND OFF",
+        0,
+        r + 5
+      );
+
+      ctx.restore();
+      this.stats.drawCalls++;
+    }
+
     _drawAmbientMotes(ctx, engineState) {
       const motes = engineState.world.motes;
       ctx.save();
@@ -1341,6 +1432,7 @@
       const rw = engineState.world.roseWindow;
       const bs = engineState.world.bobbinSystem;
       const vr = engineState.world.validator ? engineState.world.validator.lastReport : null;
+      const ws = engineState.world.wind ? engineState.world.wind.getSummary() : null;
       const bSummary = bs ? bs.getSummary() : { placedCount: 0, activeShapeId: "-", activeAngleDeg: 0, activeMatches: 0 };
       const hovered = rw && engineState.ui.hoveredPaneId
         ? rw.getPaneById(engineState.ui.hoveredPaneId)
@@ -1351,7 +1443,7 @@
         `FPS     : ${engineState.metrics.fps.toFixed(1)}`,
         `RENDER  : ${this.stats.lastRenderMs.toFixed(2)} ms`,
         `VALID   : ${vr ? `${vr.matchedCount}/${vr.totalTargets} (${vr.percent}%)` : "-"}`,
-        `ISSUES  : ${vr ? `ALIGN ${vr.misalignedCount} | ERR ${vr.mismatchCount}` : "-"}`,
+        `WIND    : ${ws ? (ws.enabled ? `${ws.angleDeg}° @ ${ws.strengthPct}% (τ ${ws.maxTorque})` : "OFF") : "-"}`,
         `BOBBIN  : ${bSummary.activeShapeId} @ ${bSummary.activeAngleDeg}° (${bSummary.controlMode})`,
         `PLACED  : ${bSummary.placedCount} | LINKS: ${bSummary.activeMatches}`,
         `HOVER   : ${hovered ? `${hovered.id} [${hovered.role}]` : "none"}`,

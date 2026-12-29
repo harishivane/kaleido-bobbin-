@@ -68,6 +68,7 @@
     const btnAxes = document.getElementById("btn-axes");
     const btnGuides = document.getElementById("btn-guides");
     const btnConnections = document.getElementById("btn-connections");
+    const btnWind = document.getElementById("btn-wind");
     const btnDebug = document.getElementById("btn-debug");
 
     const renderer = new KB.Renderer(canvas, stageFrame);
@@ -224,6 +225,9 @@
       btnAxes.setAttribute("aria-pressed", String(ui.showAxes));
       btnGuides.setAttribute("aria-pressed", String(ui.showPuzzleGuides));
       btnConnections.setAttribute("aria-pressed", String(ui.showConnectionPoints));
+      if (btnWind && ui.windSummary) {
+        btnWind.setAttribute("aria-pressed", String(ui.windSummary.enabled));
+      }
       btnDebug.setAttribute("aria-pressed", String(ui.showDebug));
       syncOverlays();
 
@@ -358,6 +362,7 @@
     btnAxes.addEventListener("click", () => engine.toggleAxes());
     btnGuides.addEventListener("click", () => engine.togglePuzzleGuides());
     btnConnections.addEventListener("click", () => engine.toggleConnectionPoints());
+    if (btnWind) btnWind.addEventListener("click", () => engine.toggleWind());
     btnDebug.addEventListener("click", () => engine.toggleDebug());
 
     KB.instance = { engine, renderer };

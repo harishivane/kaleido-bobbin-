@@ -126,6 +126,19 @@
       socketRadius: 4.0,
     }),
 
+    // Wind-driven moment & rotational physics (Phase 8)
+    wind: Object.freeze({
+      enabledByDefault: true,
+      baseAngle: -Math.PI / 6, // -30 deg (blowing ENE)
+      baseStrength: 0.55, // 0..1 normalized
+      gustAmplitude: 0.25,
+      gustFrequency: 0.85,
+      driftSpeed: 26, // max translational drift px/s on free bobbins
+      torqueFactor: 1.45, // rotational moment strength (rad/s^2)
+      angularDamping: 0.92,
+      streakCount: 28,
+    }),
+
     // Backlit cathedral stained-glass jewel tones
     stainedGlass: Object.freeze([
       Object.freeze({
