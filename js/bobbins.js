@@ -421,10 +421,71 @@
 
     clampToBounds(x, y) {
       const maxR = Config.bobbinSystem.moveBoundsRadius;
+      const minR = Config.world.bobbinRadius + 16;
       const dist = Math.hypot(x, y);
+      if (dist < minR) {
+        const a = dist > 0.001 ? Math.atan2(y, x) : 0;
+        return { x: Math.cos(a) * minR, y: Math.sin(a) * minR };
+      }
       if (dist <= maxR) return { x, y };
       const scale = maxR / dist;
       return { x: x * scale, y: y * scale };
+    }
+
+    /**
+     * Detect pairwise bobbin overlaps and resolve them with smooth separation.
+     * Prevents bobbins from stacking invalidly on top of each other or the central oculus.
+     */
+    resolveCollisions() {
+      const list = this.placedBobbins;
+      let collisionCount = 0;
+
+      for (let i = 0; i < list.length; i++) {
+        const a = list[i];
+        // Keep outside central oculus
+        const centerClamped = this.clampToBounds(a.x, a.y);
+        a.x = centerClamped.x;
+        a.y = centerClamped.y;
+
+        for (let j = i + 1; j < list.length; j++) {
+          const b = list[j];
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const dist = Math.hypot(dx, dy);
+          const minDist = (a.radius + b.radius) * 0.84;
+
+          if (dist < minDist) {
+            collisionCount++;
+            const nx = dist > 0.001 ? dx / dist : 1;
+            const ny = dist > 0.001 ? dy / dist : 0;
+            const overlap = minDist - dist;
+
+            // Pinned or dragged bobbins hold their ground; free bobbins yield
+            const aFixed = Boolean(a.placedPaneId) || this.draggingBobbinId === a.id;
+            const bFixed = Boolean(b.placedPaneId) || this.draggingBobbinId === b.id;
+
+            if (aFixed && !bFixed) {
+              const cB = this.clampToBounds(b.x + nx * overlap, b.y + ny * overlap);
+              b.x = cB.x;
+              b.y = cB.y;
+            } else if (!aFixed && bFixed) {
+              const cA = this.clampToBounds(a.x - nx * overlap, a.y - ny * overlap);
+              a.x = cA.x;
+              a.y = cA.y;
+            } else if (!aFixed && !bFixed) {
+              const half = overlap * 0.5;
+              const cA = this.clampToBounds(a.x - nx * half, a.y - ny * half);
+              const cB = this.clampToBounds(b.x + nx * half, b.y + ny * half);
+              a.x = cA.x;
+              a.y = cA.y;
+              b.x = cB.x;
+              b.y = cB.y;
+            }
+          }
+        }
+      }
+
+      return collisionCount;
     }
 
     /**

@@ -515,6 +515,10 @@
           this.world.wind.update(dt, bs);
         }
 
+        if (this.state === GameState.PLAYING) {
+          bs.resolveCollisions();
+        }
+
         if (this.state === GameState.PLAYING && (this.input.pointer.inside || bs.controlMode === "keyboard")) {
           const px = bs.controlMode === "keyboard" ? bs.cursorPos.x : this.input.pointer.worldX;
           const py = bs.controlMode === "keyboard" ? bs.cursorPos.y : this.input.pointer.worldY;
