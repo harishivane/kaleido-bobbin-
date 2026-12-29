@@ -20,7 +20,9 @@
   const MAX_PARTICLES = 180;
 
   function areRolesCompatible(roleA, roleB, isQuatrefoilBridge = false) {
-    if (isQuatrefoilBridge) return true;
+    if (isQuatrefoilBridge || roleA === "bridge" || roleB === "bridge") return true;
+    if (roleA === "seam" && (roleB === "seam" || roleB === "lateral")) return true;
+    if (roleB === "seam" && (roleA === "seam" || roleA === "lateral")) return true;
     if (roleA === "lateral" && roleB === "lateral") return true;
     if ((roleA === "inner" || roleA === "outer") && (roleB === "inner" || roleB === "outer")) {
       return true;
@@ -541,13 +543,61 @@
       return this.connections.length * 50;
     }
 
+    /**
+     * Compute connected puzzle components across all active connections.
+     */
+    getConnectedComponents() {
+      const adj = new Map();
+      for (let i = 0; i < this.connections.length; i++) {
+        const c = this.connections[i];
+        const a = c.from.bobbinId || c.from.paneId;
+        const b = c.to.bobbinId || c.to.paneId;
+        if (!a || !b) continue;
+        if (!adj.has(a)) adj.set(a, new Set());
+        if (!adj.has(b)) adj.set(b, new Set());
+        adj.get(a).add(b);
+        adj.get(b).add(a);
+      }
+
+      const visited = new Set();
+      let componentCount = 0;
+      let largestChain = 0;
+
+      adj.forEach((_, start) => {
+        if (visited.has(start)) return;
+        componentCount++;
+        let size = 0;
+        const queue = [start];
+        visited.add(start);
+        while (queue.length > 0) {
+          const cur = queue.shift();
+          size++;
+          const neighbors = adj.get(cur);
+          if (neighbors) {
+            neighbors.forEach((n) => {
+              if (!visited.has(n)) {
+                visited.add(n);
+                queue.push(n);
+              }
+            });
+          }
+        }
+        if (size > largestChain) largestChain = size;
+      });
+
+      return { componentCount, largestChain };
+    }
+
     getSummary() {
+      const graph = this.getConnectedComponents();
       return {
         count: this.connections.length,
         linkMode: this.linkMode,
         dragging: Boolean(this.activeDrag),
         lastFeedback: this.lastFeedback,
         particles: this.particles.length,
+        components: graph.componentCount,
+        largestChain: graph.largestChain,
       };
     }
   }

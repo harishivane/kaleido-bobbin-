@@ -77,6 +77,8 @@
         { id: "apex", role: "outer", x: 1.02, y: 0 },
         { id: "arch-l", role: "lateral", x: 0.08, y: -0.5 },
         { id: "arch-r", role: "lateral", x: 0.08, y: 0.5 },
+        { id: "seam-l", role: "seam", x: -0.42, y: -0.44 },
+        { id: "seam-r", role: "seam", x: -0.42, y: 0.44 },
       ]),
     }),
 
@@ -109,6 +111,8 @@
         { id: "east", role: "outer", x: 0.92, y: 0 },
         { id: "north", role: "lateral", x: 0, y: -0.92 },
         { id: "south", role: "lateral", x: 0, y: 0.92 },
+        { id: "diag-nw", role: "bridge", x: -0.65, y: -0.65 },
+        { id: "diag-se", role: "bridge", x: 0.65, y: 0.65 },
       ]),
     }),
 
@@ -177,9 +181,42 @@
         { id: "n", role: "lateral", x: 0, y: -0.95 },
       ]),
     }),
+
+    starwheel: Object.freeze({
+      id: "starwheel",
+      name: "Star Wheel",
+      shortName: "Star",
+      zoneId: "crown",
+      defaultColorId: "rosewood",
+      baseRadius: 23,
+      symmetryMode: "radial-6",
+      rotationStep: Math.PI / 6,
+      svgPath: "M 0 -18 L 5 -6 L 17 -8 L 8 2 L 14 14 L 0 8 L -14 14 L -8 2 L -17 -8 L -5 -6 Z",
+      buildPath(ctx, r) {
+        const points = 6;
+        ctx.beginPath();
+        for (let i = 0; i < points * 2; i++) {
+          const a = (i / (points * 2)) * Math.PI * 2;
+          const rad = i % 2 === 0 ? r * 0.98 : r * 0.48;
+          const px = Math.cos(a) * rad;
+          const py = Math.sin(a) * rad;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+      },
+      pins: Object.freeze([
+        { id: "sp-0", role: "outer", x: 0.96, y: 0 },
+        { id: "sp-1", role: "seam", x: 0.48, y: 0.83 },
+        { id: "sp-2", role: "lateral", x: -0.48, y: 0.83 },
+        { id: "sp-3", role: "inner", x: -0.96, y: 0 },
+        { id: "sp-4", role: "lateral", x: -0.48, y: -0.83 },
+        { id: "sp-5", role: "seam", x: 0.48, y: -0.83 },
+      ]),
+    }),
   });
 
-  const ShapeOrder = Object.freeze(["petal", "lancet", "medallion", "kite", "quatrefoil"]);
+  const ShapeOrder = Object.freeze(["petal", "lancet", "medallion", "kite", "quatrefoil", "starwheel"]);
 
   class Bobbin {
     constructor(options = {}) {

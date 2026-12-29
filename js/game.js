@@ -761,7 +761,7 @@
         this.removeSelectedBobbin();
       } else if (
         this.state === GameState.PLAYING &&
-        ["1", "2", "3", "4", "5"].includes(key) &&
+        ["1", "2", "3", "4", "5", "6"].includes(key) &&
         KB.ShapeOrder
       ) {
         const shapeId = KB.ShapeOrder[Number(key) - 1];
