@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#141022" />
+  <title>Kaleido Bobbin</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main class="app-shell" aria-label="Kaleido Bobbin Game">
+    <div id="stage-frame" class="stage-frame">
+      <canvas
+        id="game-canvas"
+        class="game-canvas"
+        width="960"
+        height="720"
+        role="img"
+        aria-label="Kaleido Bobbin game canvas"
+      ></canvas>
+
+      <!-- Minimal HUD layer (populated and controlled by game state in later phases) -->
+      <header class="hud" id="hud" aria-live="polite">
+        <div class="hud-group hud-left">
+          <div class="hud-pill">
+            <span class="hud-label">Score</span>
+            <span class="hud-value" id="hud-score">0</span>
+          </div>
+          <div class="hud-pill">
+            <span class="hud-label">Spool</span>
+            <span class="hud-value" id="hud-level">1</span>
+          </div>
+        </div>
+
+        <div class="hud-group hud-right">
+          <div class="hud-pill hud-state">
+            <span class="state-dot" id="state-dot" aria-hidden="true"></span>
+            <span class="hud-value" id="hud-state">READY</span>
+          </div>
+          <button
+            type="button"
+            class="icon-btn"
+            id="btn-pause"
+            aria-label="Pause or resume"
+            title="Pause / Resume (P)"
+            hidden
+          >
+            <span id="btn-pause-icon" aria-hidden="true">&#10074;&#10074;</span>
+          </button>
+          <button
+            type="button"
+            class="icon-btn"
+            id="btn-debug"
+            aria-label="Toggle debug overlay"
+            title="Toggle Render Debug (D)"
+            aria-pressed="false"
+          >
+            <span aria-hidden="true">&#9678;</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Title / Ready overlay -->
+      <section class="overlay" id="overlay-title" aria-labelledby="game-title">
+        <div class="overlay-card">
+          <p class="eyebrow">Phase 1 &middot; Engine Ready</p>
+          <h1 id="game-title" class="game-title">Kaleido Bobbin</h1>
+          <p class="subtitle">
+            Canvas configured, game loop initialized, and radial rendering system active.
+          </p>
+          <div class="overlay-actions">
+            <button type="button" class="primary-btn" id="btn-start">
+              Enter Loom
+            </button>
+          </div>
+          <p class="hint-row">
+            <span><kbd>P</kbd> Pause</span>
+            <span><kbd>D</kbd> Debug</span>
+            <span><kbd>R</kbd> Reset</span>
+          </p>
+        </div>
+      </section>
+
+      <!-- Pause overlay -->
+      <section class="overlay overlay-dim" id="overlay-pause" aria-labelledby="pause-title" hidden>
+        <div class="overlay-card overlay-card-compact">
+          <h2 id="pause-title" class="overlay-heading">Paused</h2>
+          <p class="subtitle">Simulation halted cleanly.</p>
+          <div class="overlay-actions">
+            <button type="button" class="primary-btn" id="btn-resume">Resume</button>
+            <button type="button" class="secondary-btn" id="btn-return-title">Title</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Fallback for disabled JS -->
+      <noscript>
+        <div class="overlay">
+          <div class="overlay-card">
+            <h1 class="game-title">Kaleido Bobbin</h1>
+            <p class="subtitle">Please enable JavaScript to run the HTML5 canvas engine.</p>
+          </div>
+        </div>
+      </noscript>
+    </div>
+  </main>
+
+  <script src="js/config.js" defer></script>
+  <script src="js/renderer.js" defer></script>
+  <script src="js/game.js" defer></script>
+  <script src="js/main.js" defer></script>
+</body>
+</html>
