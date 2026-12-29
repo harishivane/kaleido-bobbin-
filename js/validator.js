@@ -78,14 +78,17 @@
     /**
      * Evaluate the entire rose window against currently placed shared bobbins.
      */
-    validate(roseWindow, bobbinSystem) {
+    validate(roseWindow, bobbinSystem, activeRings = null) {
       if (!roseWindow || !bobbinSystem) {
         this.lastReport = this._emptyReport();
         return this.lastReport;
       }
 
       const placed = bobbinSystem.placedBobbins;
-      const targetPanes = roseWindow.panes.filter((p) => p.role === "target");
+      const ringSet = activeRings ? new Set(activeRings) : null;
+      const targetPanes = roseWindow.panes.filter(
+        (p) => p.role === "target" && (!ringSet || ringSet.has(p.ring))
+      );
       const usedBobbinIds = new Set();
 
       const slots = [];

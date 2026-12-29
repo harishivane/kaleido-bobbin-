@@ -22,9 +22,11 @@
     const valMismatch = document.getElementById("val-mismatch");
     const btnCheckSymmetry = document.getElementById("btn-check-symmetry");
 
+    const victoryTitle = document.getElementById("victory-title");
     const victoryScore = document.getElementById("victory-score");
     const victoryMatched = document.getElementById("victory-matched");
     const victoryTime = document.getElementById("victory-time");
+    const btnNextLevel = document.getElementById("btn-next-level");
     const btnPlayAgain = document.getElementById("btn-play-again");
     const btnVictoryTitle = document.getElementById("btn-victory-title");
 
@@ -217,6 +219,16 @@
       btnPauseIcon.innerHTML = state === GameState.PAUSED ? "&#9654;" : "&#10074;&#10074;";
       if (state === GameState.GAME_OVER && engine.world.validator) {
         const vr = engine.world.validator.lastReport;
+        const hasNext = engine.world.levels ? engine.world.levels.hasNextLevel() : false;
+        const lvl = engine.world.levels ? engine.world.levels.getCurrentLevel() : null;
+        if (victoryTitle) {
+          victoryTitle.textContent = hasNext
+            ? `Spool ${lvl ? lvl.number : 1} Complete`
+            : "Symmetry Complete";
+        }
+        if (btnNextLevel) {
+          btnNextLevel.hidden = !hasNext;
+        }
         victoryScore.textContent = String(vr.score);
         victoryMatched.textContent = `${vr.matchedCount}/${vr.totalTargets}`;
         victoryTime.textContent = formatTime(engine.sessionElapsed);
@@ -246,6 +258,10 @@
         valMatched.textContent = String(vr.matchedCount);
         valMisaligned.textContent = String(vr.misalignedCount);
         valMismatch.textContent = String(vr.mismatchCount);
+      } else if (ui.levelInfo) {
+        zoneDot.style.background = "#4ecdc4";
+        zoneDot.style.boxShadow = "0 0 8px rgba(78, 205, 196, 0.85)";
+        zoneText.textContent = ui.levelInfo.guideTip;
       } else if (ui.summary) {
         zonesTotalProgress.textContent = `${ui.summary.filled}/${ui.summary.target}`;
       }
@@ -339,6 +355,10 @@
         zoneText.textContent = zone
           ? `Zone ${zone.code} (${zone.name}) — ${zone.description}`
           : "Focused puzzle zone";
+      } else if (ui.levelInfo) {
+        zoneDot.style.background = "#4ecdc4";
+        zoneDot.style.boxShadow = "0 0 8px rgba(78, 205, 196, 0.85)";
+        zoneText.textContent = ui.levelInfo.guideTip;
       } else if (ui.summary) {
         zoneDot.style.background = "#4ecdc4";
         zoneDot.style.boxShadow = "0 0 8px rgba(78, 205, 196, 0.85)";
@@ -361,6 +381,7 @@
     btnToggleMirror.addEventListener("click", () => engine.toggleBobbinMirror());
     btnTogglePins.addEventListener("click", () => engine.toggleConnectionPoints());
     btnCheckSymmetry.addEventListener("click", () => engine.triggerValidationPulse());
+    if (btnNextLevel) btnNextLevel.addEventListener("click", () => engine.nextLevel());
     btnPlayAgain.addEventListener("click", () => engine.startGame());
     btnVictoryTitle.addEventListener("click", () => engine.returnToTitle());
 

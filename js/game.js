@@ -74,6 +74,7 @@
         validator: KB.SymmetryValidator ? new KB.SymmetryValidator() : null,
         wind: KB.WindSystem ? new KB.WindSystem() : null,
         energy: KB.SpoolEnergySystem ? new KB.SpoolEnergySystem() : null,
+        levels: KB.LevelManager ? new KB.LevelManager() : null,
         motes: this._createAmbientMotes(Config.kaleido.ambientMoteCount),
         entities: [],
         threads: [],
@@ -143,8 +144,20 @@
     }
 
     startGame() {
+      if (this.world.levels) {
+        this.world.levels.resetToFirst();
+      }
       this.reset();
       this.setState(GameState.PLAYING);
+    }
+
+    nextLevel() {
+      if (this.world.levels && this.world.levels.advanceLevel()) {
+        this.reset();
+        this.setState(GameState.PLAYING);
+      } else {
+        this.startGame();
+      }
     }
 
     togglePause() {
@@ -161,8 +174,9 @@
     }
 
     reset() {
+      const lvl = this.world.levels ? this.world.levels.getCurrentLevel() : null;
       this.hud.score = 0;
-      this.hud.level = 1;
+      this.hud.level = lvl ? lvl.number : 1;
       this.kaleido.angle = 0;
       this.kaleido.pulse = 0;
       this.ui.showInstructions = false;
@@ -176,12 +190,19 @@
       this.world.particles.length = 0;
       if (this.world.roseWindow && this.world.roseWindow.resetTargets) {
         this.world.roseWindow.resetTargets();
+        if (this.world.levels) {
+          this.world.levels.applyToRoseWindow(this.world.roseWindow);
+        }
       }
       if (this.world.bobbinSystem) {
         this.world.bobbinSystem.reset();
       }
       if (this.world.wind) {
         this.world.wind.reset();
+        if (lvl) {
+          this.world.wind.enabled = lvl.windEnabled;
+          this.world.wind.baseStrength = lvl.windStrength;
+        }
       }
       if (this.world.energy) {
         this.world.energy.reset();
@@ -199,9 +220,13 @@
 
     _runValidation(allowComplete = true) {
       if (!this.world.validator) return null;
+      const activeRings = this.world.levels
+        ? this.world.levels.getCurrentLevel().activeRings
+        : null;
       const report = this.world.validator.validate(
         this.world.roseWindow,
-        this.world.bobbinSystem
+        this.world.bobbinSystem,
+        activeRings
       );
       if (this.hud.score !== report.score) {
         this.hud.score = report.score;
@@ -555,6 +580,8 @@
           sessionElapsed: this.sessionElapsed,
           windSummary: this.world.wind ? this.world.wind.getSummary() : null,
           energySummary: this.world.energy ? this.world.energy.getSummary() : null,
+          levelInfo: this.world.levels ? this.world.levels.getCurrentLevel() : null,
+          hasNextLevel: this.world.levels ? this.world.levels.hasNextLevel() : false,
         })
       );
     }
